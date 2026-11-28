@@ -91,38 +91,69 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
         var correo = request.Correo.Trim().ToLowerInvariant();
         var user = await db.Usuarios.Include(u => u.Propietario).Include(u => u.Rol).SingleOrDefaultAsync(u => u.Correo.ToLower() == correo, ct);
         var valid = user is not null && passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) != PasswordVerificationResult.Failed;
-        if (!valid || user is null || !user.Activo || user.Propietario is null || !user.Propietario.Activo || user.Rol is null || !user.Rol.Activo ||
-            user.Propietario.EstadoSuscripcion is not ("Activa" or "Prueba")) throw new UnauthorizedAccessException("Correo o contraseña incorrectos.");
+        if (user is null || !valid || !SessionEligibility.IsEligible(user))
+            throw new UnauthorizedAccessException("Correo o contraseña incorrectos.");
         user.UltimoAcceso = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         return await CreateSessionAsync(user, request.Recordarme, ip, userAgent, ct);
     }
 
-    public async Task<AuthSessionResult> RefreshAsync(string refreshToken, string? ip, string? userAgent, CancellationToken ct = default)
+    public async Task<AuthSessionResult> RefreshAsync(string presentedRefreshToken, string? ip, string? userAgent, CancellationToken ct = default)
     {
-        var hash = jwt.ComputeHash(refreshToken);
-        var stored = await db.RefreshTokens.Include(x => x.Usuario).ThenInclude(u => u!.Propietario).SingleOrDefaultAsync(x => x.TokenHash == hash, ct);
+        var hash = jwt.ComputeHash(presentedRefreshToken);
+        var stored = await db.RefreshTokens
+            .Include(token => token.Usuario).ThenInclude(user => user!.Propietario)
+            .Include(token => token.Usuario).ThenInclude(user => user!.Rol)
+            .SingleOrDefaultAsync(token => token.TokenHash == hash, ct);
         if (stored is null) throw new UnauthorizedAccessException("La sesión no es válida.");
         if (stored.RevocadoEn is not null)
         {
             var user = stored.Usuario!;
             user.TokenVersion++;
-            var now = DateTime.UtcNow;
+            var replayedAt = DateTime.UtcNow;
             var activeTokens = await db.RefreshTokens.Where(x => x.UsuarioId == user.Id && x.RevocadoEn == null).ToListAsync(ct);
-            foreach (var token in activeTokens) token.RevocadoEn = now;
+            foreach (var token in activeTokens) token.RevocadoEn = replayedAt;
             await db.SaveChangesAsync(ct);
             throw new UnauthorizedAccessException("La sesión no es válida.");
         }
         var currentUser = stored.Usuario;
-        if (stored.ExpiraEn <= DateTime.UtcNow || currentUser is null || !currentUser.Activo || currentUser.Propietario is null || !currentUser.Propietario.Activo)
+        var now = DateTime.UtcNow;
+        if (stored.ExpiraEn <= now || !SessionEligibility.IsEligible(currentUser))
             throw new UnauthorizedAccessException("La sesión no es válida.");
+
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var response = await CreateSessionAsync(currentUser, stored.Recordarme, ip, userAgent, ct);
-        stored.RevocadoEn = DateTime.UtcNow;
-        stored.ReemplazadoPorTokenHash = jwt.ComputeHash(response.RefreshToken);
+
+        var consumed = await db.RefreshTokens
+            .Where(token => token.Id == stored.Id && token.RevocadoEn == null && token.ExpiraEn > now)
+            .ExecuteUpdateAsync(updates => updates.SetProperty(token => token.RevocadoEn, now), ct);
+        if (consumed != 1)
+        {
+            await tx.RollbackAsync(ct);
+            throw new UnauthorizedAccessException("La sesión no es válida.");
+        }
+
+        var refreshToken = jwt.GenerateRefreshToken();
+        var refreshTokenHash = jwt.ComputeHash(refreshToken);
+        var refreshExpires = DateTimeOffset.UtcNow.AddDays(stored.Recordarme
+            ? _jwtOptions.RefreshTokenRememberMeDays
+            : _jwtOptions.RefreshTokenDays);
+        var (accessToken, accessExpires) = jwt.GenerateAccessToken(currentUser!);
+        await db.RefreshTokens
+            .Where(token => token.Id == stored.Id && token.RevocadoEn == now)
+            .ExecuteUpdateAsync(updates => updates.SetProperty(token => token.ReemplazadoPorTokenHash, refreshTokenHash), ct);
+        db.RefreshTokens.Add(new RefreshToken
+        {
+            UsuarioId = currentUser!.Id,
+            TokenHash = refreshTokenHash,
+            Recordarme = stored.Recordarme,
+            ExpiraEn = refreshExpires.UtcDateTime,
+            CreadoEn = now,
+            IpCreacion = Truncate(ip, 45),
+            UserAgent = Truncate(userAgent, 256)
+        });
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return response;
+        return new AuthSessionResult(accessToken, accessExpires, refreshToken, refreshExpires);
     }
 
     public async Task LogoutAsync(int usuarioId, string? refreshToken, LogoutRequest request, CancellationToken ct = default)
