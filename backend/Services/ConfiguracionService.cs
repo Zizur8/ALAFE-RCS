@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using Alafe.Api.Data;
+using Alafe.Api.Data.Extensions;
 using Alafe.Api.DTOs.Configuracion;
 using Alafe.Api.Models;
 using Alafe.Api.Security;
@@ -8,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Alafe.Api.Services;
 
-public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService currentUser) : IConfiguracionService
+public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService currentUser,
+    IAgendaAccessService agendaAccess) : IConfiguracionService
 {
     private static readonly string[] DateFormats = ["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"];
 
@@ -46,8 +48,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
 
     public async Task<ConfiguracionOperativaAgendaDto> GetConfiguracionAgendaAsync(int agendaId, CancellationToken cancellationToken = default)
     {
-        var a = await db.Agendas.AsNoTracking().SingleOrDefaultAsync(x => x.Id == agendaId && x.PropietarioId == OwnerId, cancellationToken)
-            ?? throw new KeyNotFoundException("La agenda no existe en este espacio de trabajo.");
+        var a = await agendaAccess.GetAccessibleAgendaAsync(agendaId, cancellationToken);
         var horarios = await db.AgendaHorariosDefault.AsNoTracking().Where(x => x.AgendaId == agendaId).ToListAsync(cancellationToken);
         return ToOperativaDto(a, horarios);
     }
@@ -65,8 +66,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _)) throw new ArgumentException("La zona horaria indicada no es válida.");
 
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
-        var a = await db.Agendas.SingleOrDefaultAsync(x => x.Id == agendaId && x.PropietarioId == OwnerId, cancellationToken)
-            ?? throw new KeyNotFoundException("La agenda no existe en este espacio de trabajo.");
+        var a = await agendaAccess.GetAccessibleAgendaAsync(agendaId, tracking: true, cancellationToken: cancellationToken);
         var oldNote = a.NotaGeneral;
         a.NombreComercial = Clean(request.NombreComercial);
         a.MonedaCodigo = currency;
@@ -146,7 +146,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         var owner = await db.Propietarios.AsNoTracking().Include(p => p.Plan)
             .SingleOrDefaultAsync(p => p.Id == ownerId, cancellationToken)
             ?? throw new KeyNotFoundException("No se encontró el espacio de trabajo.");
-        var user = await db.Usuarios.AsNoTracking().SingleOrDefaultAsync(u => u.Id == usuarioId && u.PropietarioId == ownerId, cancellationToken)
+        var user = await db.Usuarios.AsNoTracking().ForOwner(ownerId).SingleOrDefaultAsync(u => u.Id == usuarioId, cancellationToken)
             ?? throw new KeyNotFoundException("No se encontró el usuario actual.");
         if (owner.Plan is null) throw new KeyNotFoundException("No se encontró el plan del espacio de trabajo.");
         var plan = owner.Plan;
@@ -162,7 +162,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         var usuarioId = UserId;
         var owner = await db.Propietarios.SingleOrDefaultAsync(p => p.Id == ownerId, cancellationToken)
             ?? throw new KeyNotFoundException("No se encontró el espacio de trabajo.");
-        var user = await db.Usuarios.SingleOrDefaultAsync(u => u.Id == usuarioId && u.PropietarioId == ownerId, cancellationToken)
+        var user = await db.Usuarios.ForOwner(ownerId).SingleOrDefaultAsync(u => u.Id == usuarioId, cancellationToken)
             ?? throw new KeyNotFoundException("No se encontró el usuario actual.");
         var paisCodigo = request.PaisCodigo.Trim().ToUpperInvariant();
         var telefonoPaisCodigo = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
@@ -187,7 +187,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
     public async Task<IReadOnlyList<AgendaConfigDto>> GetAgendasAsync(CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
-        var agendas = await db.Agendas.AsNoTracking().Where(a => a.PropietarioId == ownerId)
+        var agendas = await db.Agendas.AsNoTracking().ForOwner(ownerId)
             .OrderBy(a => a.Id).ToListAsync(cancellationToken);
         return agendas.Select(ToDto).ToList();
     }
@@ -198,7 +198,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         await EnsureAgendaCapacityAsync(ownerId, cancellationToken);
         var normalized = await ValidateAgendaRequestAsync(request, cancellationToken);
-        if (await db.Agendas.AnyAsync(a => a.PropietarioId == ownerId && a.Nombre.ToLower() == normalized.Nombre.ToLower(), cancellationToken))
+        if (await db.Agendas.ForOwner(ownerId).AnyAsync(a => a.Nombre.ToLower() == normalized.Nombre.ToLower(), cancellationToken))
             throw new ConflictException("Ya existe una agenda con ese nombre en este espacio de trabajo.");
         var now = DateTime.UtcNow;
         var agenda = new Agenda
@@ -230,17 +230,17 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
     public async Task<AgendaConfigDto> UpdateAgendaAsync(int agendaId, GuardarAgendaRequest request, CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
-        var agenda = await db.Agendas.SingleOrDefaultAsync(a => a.Id == agendaId && a.PropietarioId == ownerId, cancellationToken)
-            ?? throw new KeyNotFoundException("La agenda no existe en este espacio de trabajo.");
+        var agenda = await agendaAccess.GetAccessibleAgendaAsync(agendaId, tracking: true, includeInactive: true,
+            cancellationToken: cancellationToken);
         var oldNote = agenda.NotaGeneral;
         var normalized = await ValidateAgendaRequestAsync(request, cancellationToken);
-        if (await db.Agendas.AnyAsync(a => a.PropietarioId == ownerId && a.Id != agendaId && a.Nombre.ToLower() == normalized.Nombre.ToLower(), cancellationToken))
+        if (await db.Agendas.ForOwner(ownerId).AnyAsync(a => a.Id != agendaId && a.Nombre.ToLower() == normalized.Nombre.ToLower(), cancellationToken))
             throw new ConflictException("Ya existe una agenda con ese nombre en este espacio de trabajo.");
 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         if (agenda.Activo && !request.Activo)
         {
-            var activeCount = await db.Agendas.CountAsync(a => a.PropietarioId == ownerId && a.Activo, cancellationToken);
+            var activeCount = await db.Agendas.ForOwner(ownerId).CountAsync(a => a.Activo, cancellationToken);
             if (activeCount <= 1) throw new ArgumentException("No se puede desactivar la última agenda activa del espacio de trabajo.");
         }
         if (!agenda.Activo && request.Activo) await EnsureAgendaCapacityAsync(ownerId, cancellationToken);
@@ -276,7 +276,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         var limit = await db.Propietarios.AsNoTracking().Where(p => p.Id == ownerId)
             .Select(p => p.Plan!.LimiteAgendas).SingleOrDefaultAsync(ct);
         if (limit is null) return;
-        var count = await db.Agendas.CountAsync(a => a.PropietarioId == ownerId && a.Activo, ct);
+        var count = await db.Agendas.ForOwner(ownerId).CountAsync(a => a.Activo, ct);
         if (count >= limit.Value) throw new ArgumentException("Se alcanzó el límite de agendas activas del plan.");
     }
 

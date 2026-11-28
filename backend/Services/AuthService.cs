@@ -173,6 +173,3 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
 
     private static string? Truncate(string? value, int length) => value is null || value.Length <= length ? value : value[..length];
 }
-
-public sealed class ConflictException(string message) : Exception(message);
-public sealed class ForbiddenException(string message) : Exception(message);

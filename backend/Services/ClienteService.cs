@@ -1,5 +1,6 @@
 using System.Data;
 using Alafe.Api.Data;
+using Alafe.Api.Data.Extensions;
 using Alafe.Api.DTOs.Clientes;
 using Alafe.Api.DTOs.Usuarios;
 using Alafe.Api.Models;
@@ -16,7 +17,7 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
     public async Task<ClientesPaginadosDto> GetClientesAsync(int pagina, int tamanoPagina, string? busqueda, bool? activo, int? etiquetaId, CancellationToken ct = default)
     {
         var ownerId = OwnerId;
-        var owned = db.Clientes.AsNoTracking().Where(c => c.PropietarioId == ownerId);
+        var owned = db.Clientes.AsNoTracking().ForOwner(ownerId);
         var stats = await owned.GroupBy(c => c.PropietarioId).Select(g => new { Total = g.Count(), Activos = g.Sum(c => c.Activo ? 1 : 0) }).SingleOrDefaultAsync(ct);
         var estadisticas = new ClientesEstadisticasDto(stats?.Total ?? 0, stats?.Activos ?? 0, (stats?.Total ?? 0) - (stats?.Activos ?? 0));
         var query = owned;
@@ -42,9 +43,8 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
         await EnsurePhoneCountryAsync(country, ct);
         var tagIds = await ValidateTagsAsync(ownerId, request.EtiquetaIds, ct);
         var cliente = new Cliente { PropietarioId = ownerId, NombreCompleto = request.NombreCompleto.Trim(), TelefonoPaisCodigo = country, Telefono = request.Telefono.Trim(), Correo = NormalizeOptional(request.Correo), Direccion = NormalizeOptional(request.Direccion), Notas = NormalizeOptional(request.Notas), Activo = true, FechaCreacion = DateTime.UtcNow };
+        cliente.ClienteEtiquetas = tagIds.Select(id => new ClienteEtiqueta { Cliente = cliente, EtiquetaId = id }).ToList();
         db.Clientes.Add(cliente);
-        await db.SaveChangesAsync(ct);
-        db.ClienteEtiquetas.AddRange(tagIds.Select(id => new ClienteEtiqueta { ClienteId = cliente.Id, EtiquetaId = id }));
         await db.SaveChangesAsync(ct);
         return await GetClienteDtoAsync(ownerId, cliente.Id, ct);
     }
@@ -52,7 +52,7 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
     public async Task<ClienteDto> UpdateClienteAsync(int id, ActualizarClienteRequest request, CancellationToken ct = default)
     {
         var ownerId = OwnerId;
-        var cliente = await db.Clientes.SingleOrDefaultAsync(c => c.Id == id && c.PropietarioId == ownerId, ct) ?? throw new KeyNotFoundException("El cliente no existe en este espacio de trabajo.");
+        var cliente = await db.Clientes.ForOwner(ownerId).SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw new KeyNotFoundException("El cliente no existe en este espacio de trabajo.");
         var country = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
         await EnsurePhoneCountryAsync(country, ct);
         var tagIds = await ValidateTagsAsync(ownerId, request.EtiquetaIds, ct);
@@ -75,7 +75,7 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
     public async Task EliminarAsync(int id, CancellationToken cancellationToken = default)
     {
         var propietarioId = OwnerId;
-        var cliente = await db.Clientes.SingleOrDefaultAsync(c => c.Id == id && c.PropietarioId == propietarioId, cancellationToken)
+        var cliente = await db.Clientes.ForOwner(propietarioId).SingleOrDefaultAsync(c => c.Id == id, cancellationToken)
             ?? throw new KeyNotFoundException("El cliente no existe en este espacio de trabajo.");
 
         var eventosAsociados = await ContarEventosAsociadosAsync(propietarioId, cliente.Id, cancellationToken);
@@ -101,7 +101,7 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
     public async Task<ClienteEventosPaginadosDto> GetEventosAsync(int id, int pagina, int tamanoPagina, CancellationToken ct = default)
     {
         var ownerId = OwnerId;
-        var cliente = await db.Clientes.AsNoTracking().Where(c => c.Id == id && c.PropietarioId == ownerId).Select(c => new { c.Id, c.NombreCompleto }).SingleOrDefaultAsync(ct)
+        var cliente = await db.Clientes.AsNoTracking().ForOwner(ownerId).Where(c => c.Id == id).Select(c => new { c.Id, c.NombreCompleto }).SingleOrDefaultAsync(ct)
             ?? throw new KeyNotFoundException("El cliente no existe en este espacio de trabajo.");
         // TODO: conectar aquí la consulta paginada de Eventos cuando se implemente esa entidad y su esquema.
         return new ClienteEventosPaginadosDto(cliente.Id, cliente.NombreCompleto, Array.Empty<ClienteEventoResumenDto>(), pagina, tamanoPagina, 0, 0, false, false);
@@ -110,7 +110,7 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
     public async Task<IReadOnlyList<EtiquetaClienteDto>> GetEtiquetasAsync(CancellationToken ct = default)
     {
         var ownerId = OwnerId;
-        return await db.EtiquetasCliente.AsNoTracking().Where(e => e.PropietarioId == ownerId).OrderBy(e => e.Nombre)
+        return await db.EtiquetasCliente.AsNoTracking().ForOwner(ownerId).OrderBy(e => e.Nombre)
             .Select(e => new EtiquetaClienteDto(e.Id, e.Nombre, e.Descripcion, e.Tono, e.Activo, e.ClienteEtiquetas.Count(ce => ce.Cliente != null && ce.Cliente.PropietarioId == ownerId))).ToListAsync(ct);
     }
 
@@ -118,7 +118,7 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
     {
         var ownerId = OwnerId; var name = request.Nombre.Trim(); var tone = NormalizeTone(request.Tono);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        if (await db.EtiquetasCliente.AnyAsync(e => e.PropietarioId == ownerId && e.Nombre == name, ct)) throw new ConflictException("Ya existe una etiqueta con ese nombre.");
+        if (await db.EtiquetasCliente.ForOwner(ownerId).AnyAsync(e => e.Nombre == name, ct)) throw new ConflictException("Ya existe una etiqueta con ese nombre.");
         var entity = new EtiquetaCliente { PropietarioId = ownerId, Nombre = name, Descripcion = NormalizeOptional(request.Descripcion), Tono = tone, Activo = true, FechaCreacion = DateTime.UtcNow };
         db.EtiquetasCliente.Add(entity); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return new EtiquetaClienteDto(entity.Id, entity.Nombre, entity.Descripcion, entity.Tono, entity.Activo, 0);
@@ -126,10 +126,10 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
 
     public async Task<EtiquetaClienteDto> UpdateEtiquetaAsync(int id, ActualizarEtiquetaClienteRequest request, CancellationToken ct = default)
     {
-        var ownerId = OwnerId; var entity = await db.EtiquetasCliente.SingleOrDefaultAsync(e => e.Id == id && e.PropietarioId == ownerId, ct) ?? throw new KeyNotFoundException("La etiqueta no existe en este espacio de trabajo.");
+        var ownerId = OwnerId; var entity = await db.EtiquetasCliente.ForOwner(ownerId).SingleOrDefaultAsync(e => e.Id == id, ct) ?? throw new KeyNotFoundException("La etiqueta no existe en este espacio de trabajo.");
         var name = request.Nombre.Trim(); var tone = NormalizeTone(request.Tono);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        if (await db.EtiquetasCliente.AnyAsync(e => e.PropietarioId == ownerId && e.Id != id && e.Nombre == name, ct)) throw new ConflictException("Ya existe una etiqueta con ese nombre.");
+        if (await db.EtiquetasCliente.ForOwner(ownerId).AnyAsync(e => e.Id != id && e.Nombre == name, ct)) throw new ConflictException("Ya existe una etiqueta con ese nombre.");
         entity.Nombre = name; entity.Descripcion = NormalizeOptional(request.Descripcion); entity.Tono = tone; entity.Activo = request.Activo;
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         var total = await db.ClienteEtiquetas.CountAsync(ce => ce.EtiquetaId == id && ce.Cliente != null && ce.Cliente.PropietarioId == ownerId, ct);
@@ -139,7 +139,7 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
     public async Task DeleteEtiquetaAsync(int id, CancellationToken ct = default)
     {
         var ownerId = OwnerId;
-        var entity = await db.EtiquetasCliente.SingleOrDefaultAsync(e => e.Id == id && e.PropietarioId == ownerId, ct) ?? throw new KeyNotFoundException("La etiqueta no existe en este espacio de trabajo.");
+        var entity = await db.EtiquetasCliente.ForOwner(ownerId).SingleOrDefaultAsync(e => e.Id == id, ct) ?? throw new KeyNotFoundException("La etiqueta no existe en este espacio de trabajo.");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var relations = await db.ClienteEtiquetas.Where(ce => ce.EtiquetaId == id && ce.Cliente != null && ce.Cliente.PropietarioId == ownerId).ToListAsync(ct);
         db.ClienteEtiquetas.RemoveRange(relations); db.EtiquetasCliente.Remove(entity);
@@ -148,7 +148,7 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
 
     private async Task<ClienteDto> GetClienteDtoAsync(int ownerId, int id, CancellationToken ct)
     {
-        var row = await db.Clientes.AsNoTracking().Where(c => c.Id == id && c.PropietarioId == ownerId)
+        var row = await db.Clientes.AsNoTracking().ForOwner(ownerId).Where(c => c.Id == id)
             .Select(c => new { Cliente = c, Etiquetas = c.ClienteEtiquetas.Where(ce => ce.Etiqueta != null && ce.Etiqueta.PropietarioId == ownerId).Select(ce => new EtiquetaResumenDto(ce.Etiqueta!.Id, ce.Etiqueta.Nombre, ce.Etiqueta.Tono)).ToList() }).SingleAsync(ct);
         return ToDto(row.Cliente, row.Etiquetas);
     }
@@ -163,7 +163,7 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
     {
         var distinct = (ids ?? Array.Empty<int>()).Distinct().ToList();
         if (distinct.Count == 0) return distinct;
-        var count = await db.EtiquetasCliente.CountAsync(e => e.PropietarioId == ownerId && e.Activo && distinct.Contains(e.Id), ct);
+        var count = await db.EtiquetasCliente.ForOwner(ownerId).CountAsync(e => e.Activo && distinct.Contains(e.Id), ct);
         if (count != distinct.Count) throw new ArgumentException("Una o más etiquetas no pertenecen a este espacio de trabajo o no están activas.");
         return distinct;
     }
