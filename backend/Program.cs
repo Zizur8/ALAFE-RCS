@@ -7,8 +7,10 @@ using Alafe.Api.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using System.Text.Json;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -121,8 +123,30 @@ if (app.Environment.IsDevelopment())
     await seeder.SeedAsync(development: true);
 }
 
-// Middleware global de errores (JSON uniforme) — siempre primero.
+// Problem Details for exceptions and otherwise-empty error responses.
 app.UseMiddleware<ExceptionMiddleware>();
+app.UseStatusCodePages(async statusCodeContext =>
+{
+    var context = statusCodeContext.HttpContext;
+    var status = context.Response.StatusCode;
+    var problem = new ProblemDetails
+    {
+        Status = status,
+        Title = status switch
+        {
+            StatusCodes.Status401Unauthorized => "Unauthorized",
+            StatusCodes.Status403Forbidden => "Forbidden",
+            StatusCodes.Status404NotFound => "Not Found",
+            _ => "Request Error"
+        },
+        Detail = "La solicitud no se pudo completar.",
+        Instance = context.Request.Path
+    };
+    problem.Extensions["traceId"] = context.TraceIdentifier;
+    context.Response.ContentType = "application/problem+json";
+    await JsonSerializer.SerializeAsync(context.Response.Body, problem,
+        new JsonSerializerOptions(JsonSerializerDefaults.Web), context.RequestAborted);
+});
 
 if (app.Environment.IsDevelopment())
 {

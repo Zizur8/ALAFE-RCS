@@ -1,4 +1,5 @@
 using Alafe.Api.Data;
+using Alafe.Api.Data.Extensions;
 using Alafe.Api.DTOs.Roles;
 using Alafe.Api.Models;
 using Alafe.Api.Security;
@@ -15,7 +16,7 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
     public async Task<IReadOnlyList<RolDto>> GetRolesAsync(CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
-        var roles = await db.Roles.AsNoTracking().Where(r => r.PropietarioId == ownerId)
+        var roles = await db.Roles.AsNoTracking().ForOwner(ownerId)
             .OrderBy(r => r.Nombre).Select(r => new
             {
                 r.Id, r.Nombre, r.Descripcion, r.EsSistema, r.Activo,
@@ -29,14 +30,13 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
     {
         var ownerId = OwnerId;
         var name = request.Nombre.Trim();
-        if (await db.Roles.AnyAsync(r => r.PropietarioId == ownerId && r.Nombre.ToLower() == name.ToLower(), cancellationToken))
+        if (await db.Roles.ForOwner(ownerId).AnyAsync(r => r.Nombre.ToLower() == name.ToLower(), cancellationToken))
             throw new ConflictException("Ya existe un rol con ese nombre en este espacio de trabajo.");
         var permissions = await ResolvePermissionsAsync(request.PermisoClaves, cancellationToken);
         var role = new Rol { PropietarioId = ownerId, Nombre = name, Descripcion = Clean(request.Descripcion), EsSistema = false,
             Activo = true, FechaCreacion = DateTime.UtcNow };
+        role.RolPermisos = permissions.Select(permission => new RolPermiso { Rol = role, PermisoId = permission.Id }).ToList();
         db.Roles.Add(role);
-        await db.SaveChangesAsync(cancellationToken);
-        db.RolPermisos.AddRange(permissions.Select(p => new RolPermiso { RolId = role.Id, PermisoId = p.Id }));
         await db.SaveChangesAsync(cancellationToken);
         return new RolDto(role.Id, role.Nombre, role.Descripcion, role.EsSistema, role.Activo, 0,
             permissions.Select(p => p.Clave).OrderBy(k => k).ToArray());
@@ -46,12 +46,12 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
     {
         var ownerId = OwnerId;
         var role = await db.Roles.Include(r => r.RolPermisos).ThenInclude(rp => rp.Permiso)
-            .SingleOrDefaultAsync(r => r.Id == rolId && r.PropietarioId == ownerId, cancellationToken)
+            .ForOwner(ownerId).SingleOrDefaultAsync(r => r.Id == rolId, cancellationToken)
             ?? throw new KeyNotFoundException("El rol no existe en este espacio de trabajo.");
         var name = request.Nombre.Trim();
         if (role.EsSistema && (!string.Equals(role.Nombre, name, StringComparison.Ordinal) || !request.Activo))
             throw new ForbiddenException("No se puede renombrar ni desactivar un rol de sistema.");
-        if (await db.Roles.AnyAsync(r => r.PropietarioId == ownerId && r.Id != role.Id && r.Nombre.ToLower() == name.ToLower(), cancellationToken))
+        if (await db.Roles.ForOwner(ownerId).AnyAsync(r => r.Id != role.Id && r.Nombre.ToLower() == name.ToLower(), cancellationToken))
             throw new ConflictException("Ya existe un rol con ese nombre en este espacio de trabajo.");
         var permissions = await ResolvePermissionsAsync(request.PermisoClaves, cancellationToken);
         var oldKeys = role.RolPermisos.Where(rp => rp.Permiso != null).Select(rp => rp.Permiso!.Clave).OrderBy(k => k).ToArray();
@@ -67,7 +67,7 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
         db.RolPermisos.AddRange(permissions.Select(p => new RolPermiso { RolId = role.Id, PermisoId = p.Id }));
         if (permissionsChanged)
         {
-            var assignedUsers = await db.Usuarios.Where(u => u.PropietarioId == ownerId && u.RolId == role.Id).ToListAsync(cancellationToken);
+            var assignedUsers = await db.Usuarios.ForOwner(ownerId).Where(u => u.RolId == role.Id).ToListAsync(cancellationToken);
             foreach (var user in assignedUsers) user.TokenVersion++;
         }
         await db.SaveChangesAsync(cancellationToken);
@@ -78,10 +78,10 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
     public async Task DeleteRolAsync(int rolId, CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
-        var role = await db.Roles.SingleOrDefaultAsync(r => r.Id == rolId && r.PropietarioId == ownerId, cancellationToken)
+        var role = await db.Roles.ForOwner(ownerId).SingleOrDefaultAsync(r => r.Id == rolId, cancellationToken)
             ?? throw new KeyNotFoundException("El rol no existe en este espacio de trabajo.");
         if (role.EsSistema) throw new ForbiddenException("Los roles de sistema no se pueden eliminar.");
-        if (await db.Usuarios.AnyAsync(u => u.PropietarioId == ownerId && u.RolId == role.Id, cancellationToken))
+        if (await db.Usuarios.ForOwner(ownerId).AnyAsync(u => u.RolId == role.Id, cancellationToken))
             throw new ConflictException("No se puede eliminar un rol que tiene usuarios asignados.");
         db.Roles.Remove(role);
         await db.SaveChangesAsync(cancellationToken);
@@ -101,7 +101,7 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
 
     private async Task<RolDto> GetRoleDtoAsync(int ownerId, int roleId, CancellationToken ct)
     {
-        var role = await db.Roles.AsNoTracking().Where(r => r.PropietarioId == ownerId && r.Id == roleId)
+        var role = await db.Roles.AsNoTracking().ForOwner(ownerId).Where(r => r.Id == roleId)
             .Select(r => new { r.Id, r.Nombre, r.Descripcion, r.EsSistema, r.Activo, TotalUsuarios = r.Usuarios.Count,
                 Permisos = r.RolPermisos.Select(rp => rp.Permiso!.Clave).OrderBy(k => k).ToList() })
             .SingleAsync(ct);
