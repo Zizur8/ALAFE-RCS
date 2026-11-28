@@ -1,0 +1,250 @@
+using System.Data;
+using System.Data.Common;
+using Alafe.Api.Data;
+using Alafe.Api.Data.Extensions;
+using Alafe.Api.DTOs.Eventos;
+using Alafe.Api.Models;
+using Alafe.Api.Security;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace Alafe.Api.Services;
+
+public sealed class EventoService(
+    AlafeDbContext db, ICurrentUserService currentUser,
+    IAgendaAccessService agendaAccess, EventoTimeZoneHelper timeHelper) : IEventoService
+{
+    private int OwnerId => currentUser.PropietarioId ?? throw new UnauthorizedAccessException("La sesión no contiene un propietario válido.");
+    private int UserId => currentUser.UsuarioId ?? throw new UnauthorizedAccessException("La sesión no contiene un usuario válido.");
+
+    public async Task<IReadOnlyList<EventoResumenDto>> GetEventosAsync(int agendaId, DateTime desdeLocal, DateTime hastaLocal, bool incluirCancelados, CancellationToken ct = default)
+    {
+        var agenda = await agendaAccess.GetAccessibleAgendaAsync(agendaId, ct);
+        var desdeUtc = timeHelper.ConvertirLimite(agenda.ZonaHoraria, desdeLocal, "desdeLocal");
+        var hastaUtc = timeHelper.ConvertirLimite(agenda.ZonaHoraria, hastaLocal, "hastaLocal");
+        if (hastaUtc <= desdeUtc) throw new UnprocessableEntityException("hastaLocal debe ser posterior a desdeLocal.", "RANGO_FECHAS_INVALIDO");
+        var query = db.Eventos.AsNoTracking().ForOwner(OwnerId).Where(e => e.AgendaId == agendaId && e.OcupacionInicioUtc < hastaUtc && e.FechaFinUtc > desdeUtc);
+        if (!incluirCancelados) query = query.Where(e => e.Estado != Evento.Cancelado);
+        return await query.OrderBy(e => e.FechaInicioUtc)
+            .Select(e => new EventoResumenDto(e.Id, e.AgendaId, e.Titulo, e.Estado, e.EsEventoEspecial,
+                e.InicioLocal, e.FinLocal, e.TieneDecoracion, e.DecoracionInicioLocal,
+                e.MonedaCodigo, e.MontoTotal, e.MontoTotal - e.MontoPagado, e.Cliente!.NombreCompleto))
+            .ToListAsync(ct);
+    }
+
+    public async Task<EventoDetalleDto> GetEventoByIdAsync(int id, CancellationToken ct = default)
+    {
+        var ownerId = OwnerId;
+        var accessible = agendaAccess.QueryAccessibleAgendas().Select(a => a.Id);
+        var e = await db.Eventos.AsNoTracking().ForOwner(ownerId).Where(x => x.Id == id && accessible.Contains(x.AgendaId))
+            .Include(x => x.Cliente).SingleOrDefaultAsync(ct) ?? throw NotFound();
+        return ToDto(e);
+    }
+
+    public async Task<EventoDetalleDto> CreateAsync(CreateEventoRequest request, CancellationToken ct = default)
+    {
+        var ownerId = OwnerId;
+        var agenda = await agendaAccess.GetAccessibleAgendaAsync(request.AgendaId, tracking: true, cancellationToken: ct);
+        var cliente = await db.Clientes.AsNoTracking().ForOwner(ownerId).SingleOrDefaultAsync(c => c.Id == request.ClienteId, ct)
+            ?? throw new KeyNotFoundException("El cliente no existe en este espacio de trabajo.");
+        if (!cliente.Activo) throw new UnprocessableEntityException("El cliente está inactivo.", "CLIENTE_INACTIVO");
+        var times = timeHelper.Convertir(agenda.ZonaHoraria, request.InicioLocal, request.FinLocal,
+            request.TieneDecoracion, request.DecoracionInicioLocal, request.DesambiguacionDst);
+        var money = await CalculateMoneyAsync(request, agenda.MonedaCodigo, ct);
+        var state = request.Estado ?? (!agenda.ExigirAnticipoParaConfirmar || money.Paid > 0 ? Evento.Confirmado : Evento.Pendiente);
+        ValidateState(state);
+        EnsureCanConfirm(agenda, state, money.Paid);
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (!agenda.PermitirTraslapes)
+        {
+            await AcquireAgendaLockAsync(ownerId, agenda.Id, tx, ct);
+            await EnsureNoOverlapAsync(ownerId, agenda.Id, times, null, ct);
+        }
+        var entity = new Evento
+        {
+            PropietarioId = ownerId, AgendaId = agenda.Id, ClienteId = cliente.Id,
+            Titulo = request.Titulo.Trim(), Estado = state, EsEventoEspecial = request.EsEventoEspecial,
+            ZonaHorariaIana = agenda.ZonaHoraria, InicioLocal = times.InicioLocal, FinLocal = times.FinLocal,
+            FechaInicioUtc = times.FechaInicioUtc, FechaFinUtc = times.FechaFinUtc,
+            TieneDecoracion = request.TieneDecoracion, DecoracionInicioLocal = times.DecoracionInicioLocal,
+            DecoracionInicioUtc = times.DecoracionInicioUtc, OcupacionInicioUtc = times.OcupacionInicioUtc,
+            MonedaCodigo = agenda.MonedaCodigo, CostoBase = request.CostoBase, HorasExtra = request.HorasExtra,
+            CostoHoraExtra = request.CostoHoraExtra, MontoTotal = money.Total, AnticipoMonto = request.AnticipoMonto,
+            AnticipoMonedaCodigo = money.AdvanceCurrency, AnticipoTipoCambio = money.Rate, MontoPagado = money.Paid,
+            Notas = Normalize(request.Notas), CreadoPorUsuarioId = UserId, FechaCreacion = DateTime.UtcNow
+        };
+        db.Eventos.Add(entity);
+        try { await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
+        catch (DbUpdateConcurrencyException) { throw ConcurrencyConflict(); }
+        return await GetEventoByIdAsync(entity.Id, ct);
+    }
+
+    public async Task<EventoDetalleDto> UpdateAsync(int id, UpdateEventoRequest request, CancellationToken ct = default)
+    {
+        var ownerId = OwnerId;
+        var e = await GetTrackedAccessibleAsync(id, ownerId, ct);
+        if (e.Estado == Evento.Cancelado) throw new ConflictException("No se puede editar un evento cancelado.", "EVENTO_CANCELADO");
+        var row = DecodeRowVersion(request.RowVersion);
+        var agenda = await agendaAccess.GetAccessibleAgendaAsync(e.AgendaId, tracking: false, cancellationToken: ct);
+        var customerChanged = e.ClienteId != request.ClienteId;
+        if (customerChanged)
+        {
+            var client = await db.Clientes.AsNoTracking().ForOwner(ownerId).SingleOrDefaultAsync(c => c.Id == request.ClienteId, ct)
+                ?? throw new KeyNotFoundException("El cliente no existe en este espacio de trabajo.");
+            if (!client.Activo) throw new UnprocessableEntityException("El cliente está inactivo.", "CLIENTE_INACTIVO");
+        }
+        var times = timeHelper.Convertir(e.ZonaHorariaIana, request.InicioLocal, request.FinLocal, request.TieneDecoracion,
+            request.DecoracionInicioLocal, request.DesambiguacionDst);
+        var money = await CalculateMoneyAsync(request, e.MonedaCodigo, ct);
+        var intervalChanged = e.InicioLocal != times.InicioLocal || e.FinLocal != times.FinLocal || e.TieneDecoracion != request.TieneDecoracion || e.DecoracionInicioLocal != times.DecoracionInicioLocal;
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (intervalChanged && !agenda.PermitirTraslapes)
+        {
+            await AcquireAgendaLockAsync(ownerId, e.AgendaId, tx, ct);
+            await EnsureNoOverlapAsync(ownerId, e.AgendaId, times, e.Id, ct);
+        }
+        db.Entry(e).Property(x => x.RowVersion).OriginalValue = row;
+        e.ClienteId = request.ClienteId; e.Titulo = request.Titulo.Trim(); e.EsEventoEspecial = request.EsEventoEspecial;
+        e.InicioLocal = times.InicioLocal; e.FinLocal = times.FinLocal; e.FechaInicioUtc = times.FechaInicioUtc; e.FechaFinUtc = times.FechaFinUtc;
+        e.TieneDecoracion = request.TieneDecoracion; e.DecoracionInicioLocal = times.DecoracionInicioLocal;
+        e.DecoracionInicioUtc = times.DecoracionInicioUtc; e.OcupacionInicioUtc = times.OcupacionInicioUtc;
+        e.CostoBase = request.CostoBase; e.HorasExtra = request.HorasExtra; e.CostoHoraExtra = request.CostoHoraExtra;
+        e.MontoTotal = money.Total; e.AnticipoMonto = request.AnticipoMonto; e.AnticipoMonedaCodigo = money.AdvanceCurrency;
+        e.AnticipoTipoCambio = money.Rate; e.MontoPagado = money.Paid; e.Notas = Normalize(request.Notas);
+        e.ActualizadoPorUsuarioId = UserId; e.FechaActualizacion = DateTime.UtcNow;
+        try { await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
+        catch (DbUpdateConcurrencyException) { await tx.RollbackAsync(ct); throw ConcurrencyConflict(); }
+        return await GetEventoByIdAsync(id, ct);
+    }
+
+    public Task<EventoDetalleDto> ConfirmarAsync(int id, ConfirmarEventoRequest request, CancellationToken ct = default) =>
+        ChangeStatusAsync(id, request.RowVersion, (e, agenda) =>
+        {
+            if (e.Estado != Evento.Pendiente) throw StateConflict();
+            EnsureCanConfirm(agenda, Evento.Confirmado, e.MontoPagado); e.Estado = Evento.Confirmado;
+        }, lockAgenda: false, ct);
+
+    public Task<EventoDetalleDto> CancelarAsync(int id, CancelarEventoRequest request, CancellationToken ct = default) =>
+        ChangeStatusAsync(id, request.RowVersion, (e, _) =>
+        {
+            if (e.Estado is not (Evento.Pendiente or Evento.Confirmado)) throw StateConflict();
+            e.Estado = Evento.Cancelado; e.CanceladoPorUsuarioId = UserId; e.CanceladoEnUtc = DateTime.UtcNow;
+            e.MotivoCancelacion = Normalize(request.MotivoCancelacion);
+        }, lockAgenda: false, ct);
+
+    public async Task<EventoDetalleDto> ReactivarAsync(int id, ReactivarEventoRequest request, CancellationToken ct = default)
+    {
+        var dest = request.EstadoDestino ?? Evento.Pendiente;
+        ValidateState(dest);
+        return await ChangeStatusAsync(id, request.RowVersion, (e, agenda) =>
+        {
+            if (e.Estado != Evento.Cancelado) throw StateConflict();
+            EnsureCanConfirm(agenda, dest, e.MontoPagado);
+            e.Estado = dest; e.CanceladoPorUsuarioId = null; e.CanceladoEnUtc = null; e.MotivoCancelacion = null;
+        }, lockAgenda: true, ct);
+    }
+
+    private async Task<EventoDetalleDto> ChangeStatusAsync(int id, string rowVersion, Action<Evento, Agenda> apply, bool lockAgenda, CancellationToken ct)
+    {
+        var owner = OwnerId; var e = await GetTrackedAccessibleAsync(id, owner, ct); var version = DecodeRowVersion(rowVersion);
+        var agenda = await agendaAccess.GetAccessibleAgendaAsync(e.AgendaId, tracking: false, cancellationToken: ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (lockAgenda && !agenda.PermitirTraslapes)
+        {
+            await AcquireAgendaLockAsync(owner, agenda.Id, tx, ct);
+            var times = new EventoHorarioConvertido(e.InicioLocal, e.FinLocal, e.FechaInicioUtc, e.FechaFinUtc,
+                e.DecoracionInicioLocal, e.DecoracionInicioUtc, e.OcupacionInicioUtc);
+            await EnsureNoOverlapAsync(owner, agenda.Id, times, e.Id, ct);
+        }
+        db.Entry(e).Property(x => x.RowVersion).OriginalValue = version;
+        apply(e, agenda); e.ActualizadoPorUsuarioId = UserId; e.FechaActualizacion = DateTime.UtcNow;
+        try { await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
+        catch (DbUpdateConcurrencyException) { await tx.RollbackAsync(ct); throw ConcurrencyConflict(); }
+        return await GetEventoByIdAsync(id, ct);
+    }
+
+    public async Task DeleteAsync(int id, CancellationToken ct = default)
+    {
+        var e = await GetTrackedAccessibleAsync(id, OwnerId, ct);
+        if (e.MontoPagado > 0) throw new ConflictException("El evento tiene pagos; cancélalo o registra la devolución en lugar de eliminarlo.", "EVENTO_CON_PAGOS");
+        db.Eventos.Remove(e);
+        try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { throw ConcurrencyConflict(); }
+    }
+
+    private async Task<Evento> GetTrackedAccessibleAsync(int id, int ownerId, CancellationToken ct)
+    {
+        var accessible = agendaAccess.QueryAccessibleAgendas().Select(a => a.Id);
+        return await db.Eventos.ForOwner(ownerId).Where(e => e.Id == id && accessible.Contains(e.AgendaId))
+            .Include(e => e.Cliente).SingleOrDefaultAsync(ct) ?? throw NotFound();
+    }
+
+    private async Task EnsureNoOverlapAsync(int owner, int agenda, EventoHorarioConvertido n, int? currentId, CancellationToken ct)
+    {
+        var conflict = await db.Eventos.AsNoTracking().ForOwner(owner).Where(e => e.AgendaId == agenda && e.Estado != Evento.Cancelado &&
+                (!currentId.HasValue || e.Id != currentId.Value) && e.OcupacionInicioUtc < n.FechaFinUtc && e.FechaFinUtc > n.OcupacionInicioUtc)
+            .Select(e => new { eventoId = e.Id, titulo = e.Titulo, inicioLocal = e.InicioLocal, finLocal = e.FinLocal, decoracionInicioLocal = e.DecoracionInicioLocal })
+            .FirstOrDefaultAsync(ct);
+        if (conflict is not null) throw new ConflictException("El horario se traslapa con otro evento.", "EVENTO_TRASLAPE", conflict);
+    }
+
+    private static async Task AcquireAgendaLockAsync(int owner, int agenda, IDbContextTransaction tx, CancellationToken ct)
+    {
+        var connection = tx.GetDbTransaction().Connection!;
+        await using var command = connection.CreateCommand();
+        command.Transaction = tx.GetDbTransaction(); command.CommandText = "DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource=@resource, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=5000; SELECT @r;";
+        var p = command.CreateParameter(); p.ParameterName = "@resource"; p.Value = $"agenda:{owner}:{agenda}"; command.Parameters.Add(p);
+        var result = Convert.ToInt32(await command.ExecuteScalarAsync(ct));
+        if (result < 0) throw new ServiceUnavailableException("La agenda está ocupada; vuelve a intentar.", "AGENDA_OCUPADA", new { propietarioId = owner, agendaId = agenda });
+    }
+
+    private async Task<(decimal Total, decimal Paid, string? AdvanceCurrency, decimal? Rate)> CalculateMoneyAsync(EventoEditableRequest r, string currency, CancellationToken ct)
+    {
+        if (r.CostoBase < 0 || r.HorasExtra < 0 || r.CostoHoraExtra < 0 || r.AnticipoMonto < 0)
+            throw new UnprocessableEntityException("Los importes y horas no pueden ser negativos.", "IMPORTE_INVALIDO");
+        var total = Math.Round(r.CostoBase + r.HorasExtra * r.CostoHoraExtra, 2, MidpointRounding.AwayFromZero);
+        if (r.AnticipoMonto == 0) return (total, 0, null, null);
+        var advanceCode = string.IsNullOrWhiteSpace(r.AnticipoMonedaCodigo) ? currency : r.AnticipoMonedaCodigo.Trim().ToUpperInvariant();
+        decimal paid; decimal? rate;
+        if (advanceCode == currency) { paid = r.AnticipoMonto; rate = null; }
+        else
+        {
+            if (!await db.Monedas.AnyAsync(m => m.Codigo == advanceCode, ct)) throw new UnprocessableEntityException("La moneda de anticipo no existe.", "MONEDA_INVALIDA");
+            if (r.AnticipoTipoCambio is null or <= 0) throw new UnprocessableEntityException("El tipo de cambio debe ser mayor que cero.", "TIPO_CAMBIO_INVALIDO");
+            rate = r.AnticipoTipoCambio; paid = Math.Round(r.AnticipoMonto * rate.Value, 2, MidpointRounding.AwayFromZero);
+        }
+        if (paid > total) throw new UnprocessableEntityException("El anticipo convertido supera el total del evento.", "ANTICIPO_SUPERA_TOTAL");
+        return (total, paid, advanceCode, rate);
+    }
+
+    private static void EnsureCanConfirm(Agenda agenda, string state, decimal paid)
+    {
+        if (state == Evento.Confirmado && agenda.ExigirAnticipoParaConfirmar && paid <= 0)
+            throw new UnprocessableEntityException("Se requiere anticipo para confirmar este evento.", "ANTICIPO_REQUERIDO_PARA_CONFIRMAR");
+    }
+    private static void ValidateState(string state)
+    {
+        if (state is not (Evento.Pendiente or Evento.Confirmado)) throw new UnprocessableEntityException("El estado inicial no es válido.", "ESTADO_EVENTO_INVALIDO");
+    }
+    private static byte[] DecodeRowVersion(string text)
+    {
+        try { var bytes = Convert.FromBase64String(text); if (bytes.Length == 0) throw new FormatException(); return bytes; }
+        catch (FormatException) { throw new UnprocessableEntityException("RowVersion debe ser una cadena Base64 válida.", "ROW_VERSION_INVALIDA"); }
+    }
+    private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static KeyNotFoundException NotFound() => new("El evento no existe o no está asignado a una agenda accesible.");
+    private static ConflictException StateConflict() => new("La transición solicitada no es válida para el estado actual.", "TRANSICION_ESTADO_INVALIDA");
+    private static ConflictException ConcurrencyConflict() => new("El evento cambió desde que se consultó. Recarga e inténtalo de nuevo.", "CONCURRENCY_CONFLICT");
+
+    private static EventoDetalleDto ToDto(Evento e) => new(e.Id, e.AgendaId, e.ClienteId, e.Cliente?.NombreCompleto ?? "", e.Cliente?.Telefono,
+        e.Titulo, e.Estado, e.EsEventoEspecial, e.ZonaHorariaIana,
+        DateTime.SpecifyKind(e.InicioLocal, DateTimeKind.Unspecified), DateTime.SpecifyKind(e.FinLocal, DateTimeKind.Unspecified),
+        DateTime.SpecifyKind(e.FechaInicioUtc, DateTimeKind.Utc), DateTime.SpecifyKind(e.FechaFinUtc, DateTimeKind.Utc),
+        e.TieneDecoracion, e.DecoracionInicioLocal is null ? null : DateTime.SpecifyKind(e.DecoracionInicioLocal.Value, DateTimeKind.Unspecified),
+        e.DecoracionInicioUtc is null ? null : DateTime.SpecifyKind(e.DecoracionInicioUtc.Value, DateTimeKind.Utc),
+        DateTime.SpecifyKind(e.OcupacionInicioUtc, DateTimeKind.Utc), e.MonedaCodigo, e.CostoBase, e.HorasExtra, e.CostoHoraExtra,
+        e.MontoTotal, e.AnticipoMonto, e.AnticipoMonedaCodigo, e.AnticipoTipoCambio, e.MontoPagado, e.MontoTotal - e.MontoPagado,
+        e.Notas, e.CreadoPorUsuarioId, e.ActualizadoPorUsuarioId, e.CanceladoPorUsuarioId,
+        e.CanceladoEnUtc is null ? null : DateTime.SpecifyKind(e.CanceladoEnUtc.Value, DateTimeKind.Utc), e.MotivoCancelacion,
+        DateTime.SpecifyKind(e.FechaCreacion, DateTimeKind.Utc), e.FechaActualizacion is null ? null : DateTime.SpecifyKind(e.FechaActualizacion.Value, DateTimeKind.Utc), Convert.ToBase64String(e.RowVersion));
+}
