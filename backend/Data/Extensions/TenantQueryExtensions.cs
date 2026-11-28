@@ -10,6 +10,9 @@ public static class TenantQueryExtensions
     public static IQueryable<Agenda> ForOwner(this IQueryable<Agenda> query, int propietarioId) =>
         query.Where(entity => entity.PropietarioId == propietarioId);
 
+    public static IQueryable<Evento> ForOwner(this IQueryable<Evento> query, int propietarioId) =>
+        query.Where(entity => entity.PropietarioId == propietarioId);
+
     public static IQueryable<Cliente> ForOwner(this IQueryable<Cliente> query, int propietarioId) =>
         query.Where(entity => entity.PropietarioId == propietarioId);
 

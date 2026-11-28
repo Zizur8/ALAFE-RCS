@@ -92,19 +92,24 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
         await tx.CommitAsync(cancellationToken);
     }
 
-    private Task<int> ContarEventosAsociadosAsync(int propietarioId, int clienteId, CancellationToken cancellationToken)
-    {
-        // TODO: consultar la tabla Eventos filtrando por PropietarioId y ClienteId cuando se implemente la entidad Eventos.
-        return Task.FromResult(0);
-    }
+    private Task<int> ContarEventosAsociadosAsync(int propietarioId, int clienteId, CancellationToken cancellationToken) =>
+        db.Eventos.AsNoTracking().ForOwner(propietarioId).CountAsync(e => e.ClienteId == clienteId, cancellationToken);
 
     public async Task<ClienteEventosPaginadosDto> GetEventosAsync(int id, int pagina, int tamanoPagina, CancellationToken ct = default)
     {
         var ownerId = OwnerId;
         var cliente = await db.Clientes.AsNoTracking().ForOwner(ownerId).Where(c => c.Id == id).Select(c => new { c.Id, c.NombreCompleto }).SingleOrDefaultAsync(ct)
             ?? throw new KeyNotFoundException("El cliente no existe en este espacio de trabajo.");
-        // TODO: conectar aquí la consulta paginada de Eventos cuando se implemente esa entidad y su esquema.
-        return new ClienteEventosPaginadosDto(cliente.Id, cliente.NombreCompleto, Array.Empty<ClienteEventoResumenDto>(), pagina, tamanoPagina, 0, 0, false, false);
+        var eventos = db.Eventos.AsNoTracking().ForOwner(ownerId).Where(e => e.ClienteId == id);
+        var totalItems = await eventos.CountAsync(ct);
+        var totalPaginas = totalItems == 0 ? 0 : (int)Math.Ceiling(totalItems / (double)tamanoPagina);
+        pagina = totalPaginas == 0 ? 1 : Math.Min(pagina, totalPaginas);
+        var items = await eventos.OrderByDescending(e => e.FechaInicioUtc).ThenByDescending(e => e.Id)
+            .Skip((pagina - 1) * tamanoPagina).Take(tamanoPagina)
+            .Select(e => new ClienteEventoResumenDto(e.Id, e.Titulo, e.Agenda!.Nombre, e.InicioLocal, e.FinLocal,
+                e.Estado, e.MontoTotal, e.MontoTotal - e.MontoPagado, e.MonedaCodigo)).ToListAsync(ct);
+        return new ClienteEventosPaginadosDto(cliente.Id, cliente.NombreCompleto, items, pagina, tamanoPagina,
+            totalItems, totalPaginas, pagina > 1, pagina < totalPaginas);
     }
 
     public async Task<IReadOnlyList<EtiquetaClienteDto>> GetEtiquetasAsync(CancellationToken ct = default)

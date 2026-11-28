@@ -1,17 +1,26 @@
 namespace Alafe.Api.Services;
 
 public abstract class ApiApplicationException(string message, string code,
-    IReadOnlyDictionary<string, object?>? meta = null) : Exception(message)
+    object? meta = null) : Exception(message)
 {
     public string Code { get; } = code;
-    public IReadOnlyDictionary<string, object?>? Meta { get; } = meta;
+    public object? Meta { get; } = meta;
 }
 
-public sealed class ConflictException(string message, IReadOnlyDictionary<string, object?>? meta = null)
-    : ApiApplicationException(message, "CONFLICT", meta);
+public sealed class ConflictException : ApiApplicationException
+{
+    public ConflictException(string message, IReadOnlyDictionary<string, object?>? meta = null) : base(message, "CONFLICT", meta) { }
+    public ConflictException(string message, string code, object? meta = null) : base(message, code, meta) { }
+}
 
 public sealed class ForbiddenException(string message, IReadOnlyDictionary<string, object?>? meta = null)
     : ApiApplicationException(message, "FORBIDDEN", meta);
 
-public sealed class UnprocessableEntityException(string message, IReadOnlyDictionary<string, object?>? meta = null)
-    : ApiApplicationException(message, "UNPROCESSABLE_ENTITY", meta);
+public sealed class UnprocessableEntityException : ApiApplicationException
+{
+    public UnprocessableEntityException(string message, IReadOnlyDictionary<string, object?>? meta = null) : base(message, "UNPROCESSABLE_ENTITY", meta) { }
+    public UnprocessableEntityException(string message, string code, object? meta = null) : base(message, code, meta) { }
+}
+
+public sealed class ServiceUnavailableException(string message, string code = "SERVICE_UNAVAILABLE", object? meta = null)
+    : ApiApplicationException(message, code, meta);

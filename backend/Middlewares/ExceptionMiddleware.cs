@@ -68,6 +68,7 @@ public sealed class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionM
         ForbiddenException => (StatusCodes.Status403Forbidden, "FORBIDDEN"),
         ConflictException => (StatusCodes.Status409Conflict, "CONFLICT"),
         UnprocessableEntityException => (StatusCodes.Status422UnprocessableEntity, "UNPROCESSABLE_ENTITY"),
+        ServiceUnavailableException => (StatusCodes.Status503ServiceUnavailable, "SERVICE_UNAVAILABLE"),
         ValidationException => (StatusCodes.Status422UnprocessableEntity, "UNPROCESSABLE_ENTITY"),
         ArgumentException => (StatusCodes.Status400BadRequest, "BAD_REQUEST"),
         BadHttpRequestException => (StatusCodes.Status400BadRequest, "BAD_REQUEST"),
@@ -82,6 +83,7 @@ public sealed class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionM
         StatusCodes.Status404NotFound => "Not Found",
         StatusCodes.Status409Conflict => "Conflict",
         StatusCodes.Status422UnprocessableEntity => "Unprocessable Entity",
+        StatusCodes.Status503ServiceUnavailable => "Service Unavailable",
         _ => "Internal Server Error"
     };
 }
