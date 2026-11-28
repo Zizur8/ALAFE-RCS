@@ -17,7 +17,8 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
     public async Task<ConfiguracionPropietarioDto> GetConfiguracionGlobalAsync(CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
-        var config = await db.ConfiguracionesPropietario.SingleOrDefaultAsync(x => x.PropietarioId == ownerId, cancellationToken);
+        var config = await db.ConfiguracionesPropietario.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.PropietarioId == ownerId, cancellationToken);
         if (config is null)
         {
             if (!await db.Propietarios.AnyAsync(x => x.Id == ownerId, cancellationToken)) throw new KeyNotFoundException("No se encontró el espacio de trabajo.");
@@ -230,8 +231,8 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
     public async Task<AgendaConfigDto> UpdateAgendaAsync(int agendaId, GuardarAgendaRequest request, CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
-        var agenda = await agendaAccess.GetAccessibleAgendaAsync(agendaId, tracking: true, includeInactive: true,
-            cancellationToken: cancellationToken);
+        var agenda = await db.Agendas.ForOwner(ownerId).SingleOrDefaultAsync(a => a.Id == agendaId, cancellationToken)
+            ?? throw new KeyNotFoundException("La agenda no existe en este espacio de trabajo.");
         var oldNote = agenda.NotaGeneral;
         var normalized = await ValidateAgendaRequestAsync(request, cancellationToken);
         if (await db.Agendas.ForOwner(ownerId).AnyAsync(a => a.Id != agendaId && a.Nombre.ToLower() == normalized.Nombre.ToLower(), cancellationToken))

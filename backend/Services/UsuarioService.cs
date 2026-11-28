@@ -96,8 +96,10 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         var ownerId = OwnerId;
         var user = await db.Usuarios.ForOwner(ownerId).SingleOrDefaultAsync(u => u.Id == usuarioId, cancellationToken)
             ?? throw new KeyNotFoundException("El usuario no existe en este espacio de trabajo.");
-        if (user.EsPropietario && !request.Activo)
-            throw new ForbiddenException("No se puede desactivar al titular del espacio de trabajo.");
+        if (user.EsPropietario && !currentUser.EsPropietario)
+            throw new ForbiddenException("Solo el titular puede modificar su propia cuenta.");
+        if (user.EsPropietario && (user.RolId != request.RolId || !request.Activo))
+            throw new ForbiddenException("No se puede cambiar el rol ni desactivar al titular del espacio de trabajo.");
         var phone = NormalizePhone(request.Telefono);
         var phoneCountry = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
         await EnsurePhoneCountryAsync(phoneCountry, cancellationToken);
@@ -138,6 +140,8 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         var ownerId = OwnerId;
         var user = await db.Usuarios.ForOwner(ownerId).SingleOrDefaultAsync(u => u.Id == usuarioId, cancellationToken)
             ?? throw new KeyNotFoundException("El usuario no existe en este espacio de trabajo.");
+        if (user.EsPropietario && !currentUser.EsPropietario)
+            throw new ForbiddenException("Solo el titular puede modificar su propia cuenta.");
         user.PasswordHash = passwordHasher.HashPassword(user, request.NuevaPassword);
         user.TokenVersion++;
         user.FechaActualizacion = DateTime.UtcNow;
@@ -164,8 +168,27 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
 
     private async Task ValidateRoleAsync(int ownerId, int roleId, CancellationToken ct)
     {
-        if (!await db.Roles.ForOwner(ownerId).AnyAsync(r => r.Id == roleId && r.Activo, ct))
+        var role = await db.Roles.AsNoTracking().ForOwner(ownerId)
+            .Include(candidate => candidate.RolPermisos).ThenInclude(permission => permission.Permiso)
+            .SingleOrDefaultAsync(candidate => candidate.Id == roleId && candidate.Activo, ct);
+        if (role is null)
             throw new ArgumentException("El rol seleccionado no pertenece a este espacio de trabajo o no está activo.");
+        var rolePermissions = role.RolPermisos
+            .Where(permission => permission.Permiso is not null)
+            .Select(permission => permission.Permiso!.Clave)
+            .ToArray();
+
+        if (currentUser.EsPropietario) return;
+
+        var actorRoleId = currentUser.RolId
+            ?? throw new UnauthorizedAccessException("La sesión no contiene un rol válido.");
+        var actorPermissions = await db.Roles.AsNoTracking().ForOwner(ownerId)
+            .Where(role => role.Id == actorRoleId && role.Activo)
+            .SelectMany(role => role.RolPermisos)
+            .Select(permission => permission.Permiso!.Clave)
+            .ToHashSetAsync(ct);
+        if (rolePermissions.Any(permission => !actorPermissions.Contains(permission)))
+            throw new ForbiddenException("No puedes asignar un rol con permisos que no tienes.");
     }
 
     private async Task<List<int>> ValidateAgendasAsync(int ownerId, IReadOnlyList<int>? requestedIds, CancellationToken ct)
