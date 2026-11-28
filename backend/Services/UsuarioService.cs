@@ -1,5 +1,6 @@
 using System.Data;
 using Alafe.Api.Data;
+using Alafe.Api.Data.Extensions;
 using Alafe.Api.DTOs.Usuarios;
 using Alafe.Api.Models;
 using Alafe.Api.Security;
@@ -15,7 +16,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         bool? activo, int? rolId, CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
-        var ownerUsers = db.Usuarios.AsNoTracking().Where(u => u.PropietarioId == ownerId);
+        var ownerUsers = db.Usuarios.AsNoTracking().ForOwner(ownerId);
 
         var aggregate = await ownerUsers.GroupBy(user => user.PropietarioId)
             .Select(group => new
@@ -93,7 +94,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
     public async Task<UsuarioDto> UpdateUsuarioAsync(int usuarioId, ActualizarUsuarioRequest request, CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
-        var user = await db.Usuarios.SingleOrDefaultAsync(u => u.Id == usuarioId && u.PropietarioId == ownerId, cancellationToken)
+        var user = await db.Usuarios.ForOwner(ownerId).SingleOrDefaultAsync(u => u.Id == usuarioId, cancellationToken)
             ?? throw new KeyNotFoundException("El usuario no existe en este espacio de trabajo.");
         if (user.EsPropietario && !request.Activo)
             throw new ForbiddenException("No se puede desactivar al titular del espacio de trabajo.");
@@ -135,7 +136,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
     public async Task ResetPasswordAsync(int usuarioId, CambiarPasswordUsuarioRequest request, CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
-        var user = await db.Usuarios.SingleOrDefaultAsync(u => u.Id == usuarioId && u.PropietarioId == ownerId, cancellationToken)
+        var user = await db.Usuarios.ForOwner(ownerId).SingleOrDefaultAsync(u => u.Id == usuarioId, cancellationToken)
             ?? throw new KeyNotFoundException("El usuario no existe en este espacio de trabajo.");
         user.PasswordHash = passwordHasher.HashPassword(user, request.NuevaPassword);
         user.TokenVersion++;
@@ -150,7 +151,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
     {
         var limit = await db.Propietarios.AsNoTracking().Where(p => p.Id == ownerId).Select(p => p.Plan!.LimiteUsuarios).SingleOrDefaultAsync(ct);
         if (limit is null) return;
-        var activeCount = await db.Usuarios.CountAsync(u => u.PropietarioId == ownerId && u.Activo, ct);
+        var activeCount = await db.Usuarios.ForOwner(ownerId).CountAsync(u => u.Activo, ct);
         if (activeCount >= limit.Value) throw new ArgumentException("Se alcanzó el límite de usuarios activos del plan.");
     }
 
@@ -163,7 +164,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
 
     private async Task ValidateRoleAsync(int ownerId, int roleId, CancellationToken ct)
     {
-        if (!await db.Roles.AnyAsync(r => r.Id == roleId && r.PropietarioId == ownerId && r.Activo, ct))
+        if (!await db.Roles.ForOwner(ownerId).AnyAsync(r => r.Id == roleId && r.Activo, ct))
             throw new ArgumentException("El rol seleccionado no pertenece a este espacio de trabajo o no está activo.");
     }
 
@@ -171,7 +172,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
     {
         var ids = (requestedIds ?? Array.Empty<int>()).Distinct().ToList();
         if (ids.Count == 0) return ids;
-        var count = await db.Agendas.CountAsync(a => a.PropietarioId == ownerId && a.Activo && ids.Contains(a.Id), ct);
+        var count = await db.Agendas.ForOwner(ownerId).CountAsync(a => a.Activo && ids.Contains(a.Id), ct);
         if (count != ids.Count) throw new ArgumentException("Una o más agendas no pertenecen a este espacio de trabajo o no están activas.");
         return ids;
     }
@@ -186,7 +187,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
 
     private async Task<UsuarioDto> GetUserDtoAsync(int ownerId, int userId, CancellationToken ct)
     {
-        var user = await db.Usuarios.AsNoTracking().Where(u => u.Id == userId && u.PropietarioId == ownerId)
+        var user = await db.Usuarios.AsNoTracking().ForOwner(ownerId).Where(u => u.Id == userId)
             .Include(u => u.Rol).Include(u => u.UsuarioAgendas).ThenInclude(ua => ua.Agenda).SingleAsync(ct);
         return ToDto(user);
     }
