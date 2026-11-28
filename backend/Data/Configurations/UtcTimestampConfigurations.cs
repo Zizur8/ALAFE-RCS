@@ -79,3 +79,17 @@ public sealed class ClienteUtcTimestampConfiguration : IEntityTypeConfiguration<
         builder.Property(entity => entity.FechaActualizacion).HasConversion<NullableUtcDateTimeConverter>();
     }
 }
+
+public sealed class EventoUtcTimestampConfiguration : IEntityTypeConfiguration<Evento>
+{
+    public void Configure(EntityTypeBuilder<Evento> builder)
+    {
+        builder.Property(e => e.FechaInicioUtc).HasConversion<UtcDateTimeConverter>();
+        builder.Property(e => e.FechaFinUtc).HasConversion<UtcDateTimeConverter>();
+        builder.Property(e => e.DecoracionInicioUtc).HasConversion<NullableUtcDateTimeConverter>();
+        builder.Property(e => e.OcupacionInicioUtc).HasConversion<UtcDateTimeConverter>();
+        builder.Property(e => e.CanceladoEnUtc).HasConversion<NullableUtcDateTimeConverter>();
+        builder.Property(e => e.FechaCreacion).HasConversion<UtcDateTimeConverter>();
+        builder.Property(e => e.FechaActualizacion).HasConversion<NullableUtcDateTimeConverter>();
+    }
+}
