@@ -73,6 +73,9 @@ public sealed class EtiquetaClienteUtcTimestampConfiguration : IEntityTypeConfig
 
 public sealed class ClienteUtcTimestampConfiguration : IEntityTypeConfiguration<Cliente>
 {
-    public void Configure(EntityTypeBuilder<Cliente> builder) =>
+    public void Configure(EntityTypeBuilder<Cliente> builder)
+    {
+        builder.Property(entity => entity.FechaCreacion).HasConversion<UtcDateTimeConverter>();
         builder.Property(entity => entity.FechaActualizacion).HasConversion<NullableUtcDateTimeConverter>();
+    }
 }

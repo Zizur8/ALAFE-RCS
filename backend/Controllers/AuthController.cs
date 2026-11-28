@@ -4,6 +4,7 @@ using Alafe.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Alafe.Api.Controllers;
 
@@ -13,7 +14,7 @@ public sealed class AuthController(IAuthService auth, IHostEnvironment env) : Co
 {
     private const string RefreshCookieName = "alafe_refresh_token";
 
-    [AllowAnonymous, HttpPost("register-owner")]
+    [AllowAnonymous, HttpPost("register-owner"), EnableRateLimiting("auth-register")]
     public async Task<IActionResult> RegisterOwner(RegisterOwnerRequest request, CancellationToken ct)
     {
         var response = await auth.RegisterOwnerAsync(request, Ip, UserAgent, ct);
@@ -21,7 +22,7 @@ public sealed class AuthController(IAuthService auth, IHostEnvironment env) : Co
         return Created("/api/auth/me", response.ToAccessTokenResponse());
     }
 
-    [AllowAnonymous, HttpPost("login")]
+    [AllowAnonymous, HttpPost("login"), EnableRateLimiting("auth-login")]
     public async Task<ActionResult<AccessTokenResponse>> Login(LoginRequest request, CancellationToken ct)
     {
         var result = await auth.LoginAsync(request, Ip, UserAgent, ct);
@@ -29,7 +30,7 @@ public sealed class AuthController(IAuthService auth, IHostEnvironment env) : Co
         return Ok(result.ToAccessTokenResponse());
     }
 
-    [AllowAnonymous, HttpPost("refresh")]
+    [AllowAnonymous, HttpPost("refresh"), EnableRateLimiting("auth-refresh")]
     public async Task<ActionResult<AccessTokenResponse>> Refresh(CancellationToken ct)
     {
         var refreshToken = Request.Cookies[RefreshCookieName];

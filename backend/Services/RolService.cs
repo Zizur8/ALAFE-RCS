@@ -49,14 +49,15 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
             .ForOwner(ownerId).SingleOrDefaultAsync(r => r.Id == rolId, cancellationToken)
             ?? throw new KeyNotFoundException("El rol no existe en este espacio de trabajo.");
         var name = request.Nombre.Trim();
-        if (role.EsSistema && (!string.Equals(role.Nombre, name, StringComparison.Ordinal) || !request.Activo))
-            throw new ForbiddenException("No se puede renombrar ni desactivar un rol de sistema.");
+        if (role.EsSistema)
+            throw new ForbiddenException("Los roles de sistema no se pueden modificar.");
         if (await db.Roles.ForOwner(ownerId).AnyAsync(r => r.Id != role.Id && r.Nombre.ToLower() == name.ToLower(), cancellationToken))
             throw new ConflictException("Ya existe un rol con ese nombre en este espacio de trabajo.");
         var permissions = await ResolvePermissionsAsync(request.PermisoClaves, cancellationToken);
         var oldKeys = role.RolPermisos.Where(rp => rp.Permiso != null).Select(rp => rp.Permiso!.Clave).OrderBy(k => k).ToArray();
         var newKeys = permissions.Select(p => p.Clave).OrderBy(k => k).ToArray();
         var permissionsChanged = !oldKeys.SequenceEqual(newKeys, StringComparer.Ordinal);
+        var deactivated = role.Activo && !request.Activo;
 
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
         role.Nombre = role.EsSistema ? role.Nombre : name;
@@ -65,7 +66,7 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
         role.FechaActualizacion = DateTime.UtcNow;
         db.RolPermisos.RemoveRange(role.RolPermisos);
         db.RolPermisos.AddRange(permissions.Select(p => new RolPermiso { RolId = role.Id, PermisoId = p.Id }));
-        if (permissionsChanged)
+        if (permissionsChanged || deactivated)
         {
             var assignedUsers = await db.Usuarios.ForOwner(ownerId).Where(u => u.RolId == role.Id).ToListAsync(cancellationToken);
             foreach (var user in assignedUsers) user.TokenVersion++;
@@ -96,6 +97,21 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
         var found = await db.Permisos.Where(p => requested.Contains(p.Clave)).ToListAsync(ct);
         if (found.Count != requested.Length)
             throw new ArgumentException("Una o más claves de permiso no existen en el catálogo.");
+
+        if (!currentUser.EsPropietario)
+        {
+            var roleId = currentUser.RolId
+                ?? throw new UnauthorizedAccessException("La sesión no contiene un rol válido.");
+            var ownerId = OwnerId;
+            var actorPermissions = await db.Roles.AsNoTracking().ForOwner(ownerId)
+                .Where(role => role.Id == roleId && role.Activo)
+                .SelectMany(role => role.RolPermisos)
+                .Select(rolePermission => rolePermission.Permiso!.Clave)
+                .ToHashSetAsync(ct);
+            if (found.Any(permission => !actorPermissions.Contains(permission.Clave)))
+                throw new ForbiddenException("No puedes asignar permisos que no tienes.");
+        }
+
         return found;
     }
 
