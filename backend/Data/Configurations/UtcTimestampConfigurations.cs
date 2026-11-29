@@ -88,6 +88,7 @@ public sealed class EventoUtcTimestampConfiguration : IEntityTypeConfiguration<E
         builder.Property(e => e.FechaFinUtc).HasConversion<UtcDateTimeConverter>();
         builder.Property(e => e.DecoracionInicioUtc).HasConversion<NullableUtcDateTimeConverter>();
         builder.Property(e => e.OcupacionInicioUtc).HasConversion<UtcDateTimeConverter>();
+        builder.Property(e => e.OcupacionFinUtc).HasConversion<UtcDateTimeConverter>();
         builder.Property(e => e.CanceladoEnUtc).HasConversion<NullableUtcDateTimeConverter>();
         builder.Property(e => e.FechaCreacion).HasConversion<UtcDateTimeConverter>();
         builder.Property(e => e.FechaActualizacion).HasConversion<NullableUtcDateTimeConverter>();

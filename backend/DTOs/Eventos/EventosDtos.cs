@@ -5,15 +5,15 @@ namespace Alafe.Api.DTOs.Eventos;
 public sealed record EventoResumenDto(
     int Id, int AgendaId, string Titulo, string Estado, bool EsEventoEspecial,
     DateTime InicioLocal, DateTime FinLocal, bool TieneDecoracion,
-    DateTime? DecoracionInicioLocal, string MonedaCodigo, decimal MontoTotal,
-    decimal SaldoPendiente, string ClienteNombre);
+    DateTime? DecoracionInicioLocal, DateTime FinEfectivoLocal, DateTime OcupacionFinUtc, decimal HorasExtra,
+    string MonedaCodigo, decimal MontoTotal, decimal MontoPagado, decimal SaldoPendiente, string? Notas, string ClienteNombre);
 
 public sealed record EventoDetalleDto(
     int Id, int AgendaId, int ClienteId, string ClienteNombre, string? ClienteTelefono,
     string Titulo, string Estado, bool EsEventoEspecial, string ZonaHorariaIana,
-    DateTime InicioLocal, DateTime FinLocal, DateTime FechaInicioUtc, DateTime FechaFinUtc,
+    DateTime InicioLocal, DateTime FinLocal, DateTime FinEfectivoLocal, DateTime FechaInicioUtc, DateTime FechaFinUtc,
     bool TieneDecoracion, DateTime? DecoracionInicioLocal, DateTime? DecoracionInicioUtc,
-    DateTime OcupacionInicioUtc, string MonedaCodigo, decimal CostoBase, decimal HorasExtra,
+    DateTime OcupacionInicioUtc, DateTime OcupacionFinUtc, string MonedaCodigo, decimal CostoBase, decimal HorasExtra,
     decimal CostoHoraExtra, decimal MontoTotal, decimal AnticipoMonto,
     string? AnticipoMonedaCodigo, decimal? AnticipoTipoCambio, decimal MontoPagado,
     decimal SaldoPendiente, string? Notas, int CreadoPorUsuarioId, int? ActualizadoPorUsuarioId,

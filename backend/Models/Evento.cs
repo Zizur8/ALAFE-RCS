@@ -15,12 +15,14 @@ public sealed class Evento
     public string ZonaHorariaIana { get; set; } = "America/Matamoros";
     public DateTime InicioLocal { get; set; }
     public DateTime FinLocal { get; set; }
+    public DateTime FinEfectivoLocal { get; set; }
     public DateTime FechaInicioUtc { get; set; }
     public DateTime FechaFinUtc { get; set; }
     public bool TieneDecoracion { get; set; }
     public DateTime? DecoracionInicioLocal { get; set; }
     public DateTime? DecoracionInicioUtc { get; set; }
     public DateTime OcupacionInicioUtc { get; set; }
+    public DateTime OcupacionFinUtc { get; set; }
     // dbo.Monedas is keyed by Codigo (char(3)); it has no integer Id.
     public string MonedaCodigo { get; set; } = "MXN";
     public decimal CostoBase { get; set; }

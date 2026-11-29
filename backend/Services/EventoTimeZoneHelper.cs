@@ -4,7 +4,8 @@ namespace Alafe.Api.Services;
 
 public sealed record EventoHorarioConvertido(
     DateTime InicioLocal, DateTime FinLocal, DateTime FechaInicioUtc, DateTime FechaFinUtc,
-    DateTime? DecoracionInicioLocal, DateTime? DecoracionInicioUtc, DateTime OcupacionInicioUtc);
+    DateTime? DecoracionInicioLocal, DateTime? DecoracionInicioUtc, DateTime OcupacionInicioUtc,
+    DateTime FinEfectivoLocal, DateTime OcupacionFinUtc);
 
 /// <summary>Converts the agenda's wall-clock event times into unambiguous UTC instants.</summary>
 public sealed class EventoTimeZoneHelper
@@ -36,7 +37,8 @@ public sealed class EventoTimeZoneHelper
         DateTime finLocal,
         bool tieneDecoracion,
         DateTime? decoracionInicioLocal,
-        string? desambiguacionDst)
+        string? desambiguacionDst,
+        decimal horasExtra)
     {
         var zone = ResolverZona(zonaHorariaIana);
         if (desambiguacionDst is not null && desambiguacionDst is not ("Antes" or "Despues"))
@@ -46,6 +48,8 @@ public sealed class EventoTimeZoneHelper
         var fin = NormalizeLocal(finLocal);
         var inicioUtc = ToUtc(zone, inicio, "inicioLocal", desambiguacionDst);
         var finUtc = ToUtc(zone, fin, "finLocal", desambiguacionDst);
+        if (horasExtra < 0 || horasExtra % 1 != 0)
+            throw new UnprocessableEntityException("Las horas extra deben ser un entero no negativo.", "HORAS_EXTRA_INVALIDAS");
         if (fin <= inicio || finUtc - inicioUtc < TimeSpan.FromHours(1))
             throw new UnprocessableEntityException("El evento debe durar al menos una hora real.", "DURACION_MINIMA",
                 new { inicioLocal = inicio, finLocal = fin, duracionRealMinutos = (finUtc - inicioUtc).TotalMinutes });
@@ -64,8 +68,10 @@ public sealed class EventoTimeZoneHelper
                     new { campo = "decoracionInicioLocal" });
         }
 
+        var effectiveEndUtc = DateTime.SpecifyKind(finUtc.AddHours((int)horasExtra), DateTimeKind.Utc);
+        var effectiveEndLocal = horasExtra == 0 ? fin : NormalizeLocal(TimeZoneInfo.ConvertTimeFromUtc(effectiveEndUtc, zone));
         return new EventoHorarioConvertido(inicio, fin, inicioUtc, finUtc, decorLocal, decorUtc,
-            decorUtc ?? inicioUtc);
+            decorUtc ?? inicioUtc, effectiveEndLocal, effectiveEndUtc);
     }
 
     private static DateTime NormalizeLocal(DateTime value) =>

@@ -23,12 +23,12 @@ public sealed class EventoService(
         var desdeUtc = timeHelper.ConvertirLimite(agenda.ZonaHoraria, desdeLocal, "desdeLocal");
         var hastaUtc = timeHelper.ConvertirLimite(agenda.ZonaHoraria, hastaLocal, "hastaLocal");
         if (hastaUtc <= desdeUtc) throw new UnprocessableEntityException("hastaLocal debe ser posterior a desdeLocal.", "RANGO_FECHAS_INVALIDO");
-        var query = db.Eventos.AsNoTracking().ForOwner(OwnerId).Where(e => e.AgendaId == agendaId && e.OcupacionInicioUtc < hastaUtc && e.FechaFinUtc > desdeUtc);
+        var query = db.Eventos.AsNoTracking().ForOwner(OwnerId).Where(e => e.AgendaId == agendaId && e.OcupacionInicioUtc < hastaUtc && e.OcupacionFinUtc > desdeUtc);
         if (!incluirCancelados) query = query.Where(e => e.Estado != Evento.Cancelado);
         return await query.OrderBy(e => e.FechaInicioUtc)
             .Select(e => new EventoResumenDto(e.Id, e.AgendaId, e.Titulo, e.Estado, e.EsEventoEspecial,
-                e.InicioLocal, e.FinLocal, e.TieneDecoracion, e.DecoracionInicioLocal,
-                e.MonedaCodigo, e.MontoTotal, e.MontoTotal - e.MontoPagado, e.Cliente!.NombreCompleto))
+                e.InicioLocal, e.FinLocal, e.TieneDecoracion, e.DecoracionInicioLocal, e.FinEfectivoLocal, e.OcupacionFinUtc,
+                e.HorasExtra, e.MonedaCodigo, e.MontoTotal, e.MontoPagado, e.MontoTotal - e.MontoPagado, e.Notas, e.Cliente!.NombreCompleto))
             .ToListAsync(ct);
     }
 
@@ -49,7 +49,7 @@ public sealed class EventoService(
             ?? throw new KeyNotFoundException("El cliente no existe en este espacio de trabajo.");
         if (!cliente.Activo) throw new UnprocessableEntityException("El cliente está inactivo.", "CLIENTE_INACTIVO");
         var times = timeHelper.Convertir(agenda.ZonaHoraria, request.InicioLocal, request.FinLocal,
-            request.TieneDecoracion, request.DecoracionInicioLocal, request.DesambiguacionDst);
+            request.TieneDecoracion, request.DecoracionInicioLocal, request.DesambiguacionDst, request.HorasExtra);
         var money = await CalculateMoneyAsync(request, agenda.MonedaCodigo, ct);
         var state = request.Estado ?? (!agenda.ExigirAnticipoParaConfirmar || money.Paid > 0 ? Evento.Confirmado : Evento.Pendiente);
         ValidateState(state);
@@ -66,9 +66,9 @@ public sealed class EventoService(
             PropietarioId = ownerId, AgendaId = agenda.Id, ClienteId = cliente.Id,
             Titulo = request.Titulo.Trim(), Estado = state, EsEventoEspecial = request.EsEventoEspecial,
             ZonaHorariaIana = agenda.ZonaHoraria, InicioLocal = times.InicioLocal, FinLocal = times.FinLocal,
-            FechaInicioUtc = times.FechaInicioUtc, FechaFinUtc = times.FechaFinUtc,
+            FechaInicioUtc = times.FechaInicioUtc, FechaFinUtc = times.FechaFinUtc, FinEfectivoLocal = times.FinEfectivoLocal,
             TieneDecoracion = request.TieneDecoracion, DecoracionInicioLocal = times.DecoracionInicioLocal,
-            DecoracionInicioUtc = times.DecoracionInicioUtc, OcupacionInicioUtc = times.OcupacionInicioUtc,
+            DecoracionInicioUtc = times.DecoracionInicioUtc, OcupacionInicioUtc = times.OcupacionInicioUtc, OcupacionFinUtc = times.OcupacionFinUtc,
             MonedaCodigo = agenda.MonedaCodigo, CostoBase = request.CostoBase, HorasExtra = request.HorasExtra,
             CostoHoraExtra = request.CostoHoraExtra, MontoTotal = money.Total, AnticipoMonto = request.AnticipoMonto,
             AnticipoMonedaCodigo = money.AdvanceCurrency, AnticipoTipoCambio = money.Rate, MontoPagado = money.Paid,
@@ -95,9 +95,9 @@ public sealed class EventoService(
             if (!client.Activo) throw new UnprocessableEntityException("El cliente está inactivo.", "CLIENTE_INACTIVO");
         }
         var times = timeHelper.Convertir(e.ZonaHorariaIana, request.InicioLocal, request.FinLocal, request.TieneDecoracion,
-            request.DecoracionInicioLocal, request.DesambiguacionDst);
+            request.DecoracionInicioLocal, request.DesambiguacionDst, request.HorasExtra);
         var money = await CalculateMoneyAsync(request, e.MonedaCodigo, ct);
-        var intervalChanged = e.InicioLocal != times.InicioLocal || e.FinLocal != times.FinLocal || e.TieneDecoracion != request.TieneDecoracion || e.DecoracionInicioLocal != times.DecoracionInicioLocal;
+        var intervalChanged = e.InicioLocal != times.InicioLocal || e.FinLocal != times.FinLocal || e.TieneDecoracion != request.TieneDecoracion || e.DecoracionInicioLocal != times.DecoracionInicioLocal || e.HorasExtra != request.HorasExtra;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (intervalChanged && !agenda.PermitirTraslapes)
         {
@@ -106,12 +106,14 @@ public sealed class EventoService(
         }
         db.Entry(e).Property(x => x.RowVersion).OriginalValue = row;
         e.ClienteId = request.ClienteId; e.Titulo = request.Titulo.Trim(); e.EsEventoEspecial = request.EsEventoEspecial;
-        e.InicioLocal = times.InicioLocal; e.FinLocal = times.FinLocal; e.FechaInicioUtc = times.FechaInicioUtc; e.FechaFinUtc = times.FechaFinUtc;
+        e.InicioLocal = times.InicioLocal; e.FinLocal = times.FinLocal; e.FinEfectivoLocal = times.FinEfectivoLocal; e.FechaInicioUtc = times.FechaInicioUtc; e.FechaFinUtc = times.FechaFinUtc;
         e.TieneDecoracion = request.TieneDecoracion; e.DecoracionInicioLocal = times.DecoracionInicioLocal;
-        e.DecoracionInicioUtc = times.DecoracionInicioUtc; e.OcupacionInicioUtc = times.OcupacionInicioUtc;
+        e.DecoracionInicioUtc = times.DecoracionInicioUtc; e.OcupacionInicioUtc = times.OcupacionInicioUtc; e.OcupacionFinUtc = times.OcupacionFinUtc;
         e.CostoBase = request.CostoBase; e.HorasExtra = request.HorasExtra; e.CostoHoraExtra = request.CostoHoraExtra;
         e.MontoTotal = money.Total; e.AnticipoMonto = request.AnticipoMonto; e.AnticipoMonedaCodigo = money.AdvanceCurrency;
         e.AnticipoTipoCambio = money.Rate; e.MontoPagado = money.Paid; e.Notas = Normalize(request.Notas);
+        // A reservation can be returned to pending when its explicit no-advance confirmation is cleared.
+        if (request.Estado == Evento.Pendiente) e.Estado = Evento.Pendiente;
         e.ActualizadoPorUsuarioId = UserId; e.FechaActualizacion = DateTime.UtcNow;
         try { await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
         catch (DbUpdateConcurrencyException) { await tx.RollbackAsync(ct); throw ConcurrencyConflict(); }
@@ -154,7 +156,7 @@ public sealed class EventoService(
         {
             await AcquireAgendaLockAsync(owner, agenda.Id, tx, ct);
             var times = new EventoHorarioConvertido(e.InicioLocal, e.FinLocal, e.FechaInicioUtc, e.FechaFinUtc,
-                e.DecoracionInicioLocal, e.DecoracionInicioUtc, e.OcupacionInicioUtc);
+                e.DecoracionInicioLocal, e.DecoracionInicioUtc, e.OcupacionInicioUtc, e.FinEfectivoLocal, e.OcupacionFinUtc);
             await EnsureNoOverlapAsync(owner, agenda.Id, times, e.Id, ct);
         }
         db.Entry(e).Property(x => x.RowVersion).OriginalValue = version;
@@ -182,8 +184,8 @@ public sealed class EventoService(
     private async Task EnsureNoOverlapAsync(int owner, int agenda, EventoHorarioConvertido n, int? currentId, CancellationToken ct)
     {
         var conflict = await db.Eventos.AsNoTracking().ForOwner(owner).Where(e => e.AgendaId == agenda && e.Estado != Evento.Cancelado &&
-                (!currentId.HasValue || e.Id != currentId.Value) && e.OcupacionInicioUtc < n.FechaFinUtc && e.FechaFinUtc > n.OcupacionInicioUtc)
-            .Select(e => new { eventoId = e.Id, titulo = e.Titulo, inicioLocal = e.InicioLocal, finLocal = e.FinLocal, decoracionInicioLocal = e.DecoracionInicioLocal })
+                (!currentId.HasValue || e.Id != currentId.Value) && e.OcupacionInicioUtc < n.OcupacionFinUtc && e.OcupacionFinUtc > n.OcupacionInicioUtc)
+            .Select(e => new { eventoId = e.Id, titulo = e.Titulo, inicioLocal = e.InicioLocal, finLocal = e.FinLocal, decoracionInicioLocal = e.DecoracionInicioLocal, finEfectivoLocal = e.FinEfectivoLocal, horasExtra = e.HorasExtra })
             .FirstOrDefaultAsync(ct);
         if (conflict is not null) throw new ConflictException("El horario se traslapa con otro evento.", "EVENTO_TRASLAPE", conflict);
     }
@@ -238,11 +240,11 @@ public sealed class EventoService(
 
     private static EventoDetalleDto ToDto(Evento e) => new(e.Id, e.AgendaId, e.ClienteId, e.Cliente?.NombreCompleto ?? "", e.Cliente?.Telefono,
         e.Titulo, e.Estado, e.EsEventoEspecial, e.ZonaHorariaIana,
-        DateTime.SpecifyKind(e.InicioLocal, DateTimeKind.Unspecified), DateTime.SpecifyKind(e.FinLocal, DateTimeKind.Unspecified),
+        DateTime.SpecifyKind(e.InicioLocal, DateTimeKind.Unspecified), DateTime.SpecifyKind(e.FinLocal, DateTimeKind.Unspecified), DateTime.SpecifyKind(e.FinEfectivoLocal, DateTimeKind.Unspecified),
         DateTime.SpecifyKind(e.FechaInicioUtc, DateTimeKind.Utc), DateTime.SpecifyKind(e.FechaFinUtc, DateTimeKind.Utc),
         e.TieneDecoracion, e.DecoracionInicioLocal is null ? null : DateTime.SpecifyKind(e.DecoracionInicioLocal.Value, DateTimeKind.Unspecified),
         e.DecoracionInicioUtc is null ? null : DateTime.SpecifyKind(e.DecoracionInicioUtc.Value, DateTimeKind.Utc),
-        DateTime.SpecifyKind(e.OcupacionInicioUtc, DateTimeKind.Utc), e.MonedaCodigo, e.CostoBase, e.HorasExtra, e.CostoHoraExtra,
+        DateTime.SpecifyKind(e.OcupacionInicioUtc, DateTimeKind.Utc), DateTime.SpecifyKind(e.OcupacionFinUtc, DateTimeKind.Utc), e.MonedaCodigo, e.CostoBase, e.HorasExtra, e.CostoHoraExtra,
         e.MontoTotal, e.AnticipoMonto, e.AnticipoMonedaCodigo, e.AnticipoTipoCambio, e.MontoPagado, e.MontoTotal - e.MontoPagado,
         e.Notas, e.CreadoPorUsuarioId, e.ActualizadoPorUsuarioId, e.CanceladoPorUsuarioId,
         e.CanceladoEnUtc is null ? null : DateTime.SpecifyKind(e.CanceladoEnUtc.Value, DateTimeKind.Utc), e.MotivoCancelacion,
