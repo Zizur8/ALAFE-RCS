@@ -98,6 +98,7 @@ builder.Services.AddScoped<IClienteService, ClienteService>();
 builder.Services.AddScoped<IConfiguracionService, ConfiguracionService>();
 builder.Services.AddSingleton<EventoTimeZoneHelper>();
 builder.Services.AddScoped<IEventoService, EventoService>();
+builder.Services.AddScoped<IMovimientoService, MovimientoService>();
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 
