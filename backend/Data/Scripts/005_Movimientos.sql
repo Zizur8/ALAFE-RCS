@@ -1,7 +1,8 @@
 /* Libro mayor de pagos y devoluciones. Script manual, idempotente y compatible con DBeaver. */
 
 -- Lote 1: llave alterna requerida por la FK compuesta de tenant.
-IF NOT EXISTS (
+IF OBJECT_ID(N'dbo.UQ_Eventos_Propietario_Id', N'UQ') IS NULL
+AND NOT EXISTS (
     SELECT 1
     FROM sys.key_constraints kc
     JOIN sys.index_columns ic1 ON ic1.object_id = kc.parent_object_id AND ic1.index_id = kc.unique_index_id AND ic1.key_ordinal = 1
@@ -9,7 +10,7 @@ IF NOT EXISTS (
     JOIN sys.index_columns ic2 ON ic2.object_id = kc.parent_object_id AND ic2.index_id = kc.unique_index_id AND ic2.key_ordinal = 2
     JOIN sys.columns c2 ON c2.object_id = ic2.object_id AND c2.column_id = ic2.column_id
     WHERE kc.parent_object_id = OBJECT_ID(N'dbo.Eventos')
-      AND kc.type = N'U'
+      AND kc.type = N'UQ'
       AND c1.name = N'PropietarioId'
       AND c2.name = N'Id'
       AND (SELECT COUNT(*) FROM sys.index_columns ic
