@@ -51,6 +51,34 @@ public sealed class EventoService(
         var times = timeHelper.Convertir(agenda.ZonaHoraria, request.InicioLocal, request.FinLocal,
             request.TieneDecoracion, request.DecoracionInicioLocal, request.DesambiguacionDst, request.HorasExtra);
         var money = await CalculateMoneyAsync(request, agenda.MonedaCodigo, ct);
+        var nowUtc = DateTime.UtcNow;
+        string? advanceMethod = null;
+        DateTime advancePaidLocal = default;
+        DateTime advancePaidUtc = default;
+        if (money.Paid > 0)
+        {
+            advanceMethod = request.AnticipoMetodoPago?.Trim() ?? "Efectivo";
+            if (advanceMethod is not ("Efectivo" or "Transferencia"))
+                throw new UnprocessableEntityException("El método de pago del anticipo debe ser 'Efectivo' o 'Transferencia'.", "METODO_PAGO_INVALIDO");
+
+            if (request.AnticipoFechaPagoLocal is null)
+            {
+                advancePaidUtc = TruncateToSeconds(nowUtc);
+                advancePaidLocal = DateTime.SpecifyKind(
+                    TruncateToSeconds(TimeZoneInfo.ConvertTimeFromUtc(advancePaidUtc, timeHelper.ResolverZona(agenda.ZonaHoraria))),
+                    DateTimeKind.Unspecified);
+            }
+            else
+            {
+                advancePaidLocal = DateTime.SpecifyKind(TruncateToSeconds(request.AnticipoFechaPagoLocal.Value), DateTimeKind.Unspecified);
+                var todayLocal = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, timeHelper.ResolverZona(agenda.ZonaHoraria)).Date;
+                if (advancePaidLocal.Date > todayLocal)
+                    throw new UnprocessableEntityException("La fecha del anticipo no puede ser posterior al día actual en la zona del evento.",
+                        "FECHA_PAGO_FUTURA", new { fechaPagoLocal = advancePaidLocal, fechaActualLocal = todayLocal });
+                advancePaidUtc = timeHelper.ConvertirFechaHoraLocal(agenda.ZonaHoraria, advancePaidLocal,
+                    "anticipoFechaPagoLocal", request.AnticipoFechaPagoAmbiguityPreference);
+            }
+        }
         var state = request.Estado ?? (!agenda.ExigirAnticipoParaConfirmar || money.Paid > 0 ? Evento.Confirmado : Evento.Pendiente);
         ValidateState(state);
         EnsureCanConfirm(agenda, state, money.Paid);
@@ -72,11 +100,30 @@ public sealed class EventoService(
             MonedaCodigo = agenda.MonedaCodigo, CostoBase = request.CostoBase, HorasExtra = request.HorasExtra,
             CostoHoraExtra = request.CostoHoraExtra, MontoTotal = money.Total, AnticipoMonto = request.AnticipoMonto,
             AnticipoMonedaCodigo = money.AdvanceCurrency, AnticipoTipoCambio = money.Rate, MontoPagado = money.Paid,
-            Notas = Normalize(request.Notas), CreadoPorUsuarioId = UserId, FechaCreacion = DateTime.UtcNow
+            Notas = Normalize(request.Notas), CreadoPorUsuarioId = UserId, FechaCreacion = nowUtc
         };
         db.Eventos.Add(entity);
-        try { await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
-        catch (DbUpdateConcurrencyException) { throw ConcurrencyConflict(); }
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            if (money.Paid > 0)
+            {
+                db.Movimientos.Add(new Movimiento
+                {
+                    PropietarioId = ownerId, AgendaId = agenda.Id, EventoId = entity.Id,
+                    Tipo = "Pago", Concepto = "Anticipo", MetodoPago = advanceMethod!,
+                    MonedaCodigo = money.AdvanceCurrency ?? agenda.MonedaCodigo,
+                    MontoOriginal = request.AnticipoMonto, TipoCambio = money.Rate ?? 1.0000m,
+                    MontoEquivalente = money.Paid, Referencia = Normalize(request.AnticipoReferencia),
+                    FechaPagoLocal = advancePaidLocal, FechaPagoUtc = advancePaidUtc,
+                    FechaRegistroUtc = TruncateToSeconds(nowUtc), RegistradoPorUsuarioId = UserId,
+                    Notas = "Anticipo inicial"
+                });
+                await db.SaveChangesAsync(ct);
+            }
+            await tx.CommitAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException) { await tx.RollbackAsync(ct); throw ConcurrencyConflict(); }
         return await GetEventoByIdAsync(entity.Id, ct);
     }
 
@@ -96,7 +143,10 @@ public sealed class EventoService(
         }
         var times = timeHelper.Convertir(e.ZonaHorariaIana, request.InicioLocal, request.FinLocal, request.TieneDecoracion,
             request.DecoracionInicioLocal, request.DesambiguacionDst, request.HorasExtra);
-        var money = await CalculateMoneyAsync(request, e.MonedaCodigo, ct);
+        var newTotal = CalculateTotal(request);
+        if (newTotal < e.MontoPagado)
+            throw new UnprocessableEntityException("El total no puede ser menor que lo pagado. Registra primero una devolución por la diferencia.",
+                "TOTAL_MENOR_A_PAGADO", new { montoTotal = newTotal, montoPagado = e.MontoPagado });
         var intervalChanged = e.InicioLocal != times.InicioLocal || e.FinLocal != times.FinLocal || e.TieneDecoracion != request.TieneDecoracion || e.DecoracionInicioLocal != times.DecoracionInicioLocal || e.HorasExtra != request.HorasExtra;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (intervalChanged && !agenda.PermitirTraslapes)
@@ -110,8 +160,7 @@ public sealed class EventoService(
         e.TieneDecoracion = request.TieneDecoracion; e.DecoracionInicioLocal = times.DecoracionInicioLocal;
         e.DecoracionInicioUtc = times.DecoracionInicioUtc; e.OcupacionInicioUtc = times.OcupacionInicioUtc; e.OcupacionFinUtc = times.OcupacionFinUtc;
         e.CostoBase = request.CostoBase; e.HorasExtra = request.HorasExtra; e.CostoHoraExtra = request.CostoHoraExtra;
-        e.MontoTotal = money.Total; e.AnticipoMonto = request.AnticipoMonto; e.AnticipoMonedaCodigo = money.AdvanceCurrency;
-        e.AnticipoTipoCambio = money.Rate; e.MontoPagado = money.Paid; e.Notas = Normalize(request.Notas);
+        e.MontoTotal = newTotal; e.Notas = Normalize(request.Notas);
         // A reservation can be returned to pending when its explicit no-advance confirmation is cleared.
         if (request.Estado == Evento.Pendiente) e.Estado = Evento.Pendiente;
         e.ActualizadoPorUsuarioId = UserId; e.FechaActualizacion = DateTime.UtcNow;
@@ -168,8 +217,10 @@ public sealed class EventoService(
 
     public async Task DeleteAsync(int id, CancellationToken ct = default)
     {
-        var e = await GetTrackedAccessibleAsync(id, OwnerId, ct);
-        if (e.MontoPagado > 0) throw new ConflictException("El evento tiene pagos; cancélalo o registra la devolución en lugar de eliminarlo.", "EVENTO_CON_PAGOS");
+        var ownerId = OwnerId;
+        var e = await GetTrackedAccessibleAsync(id, ownerId, ct);
+        if (e.MontoPagado > 0 || await db.Movimientos.AnyAsync(m => m.PropietarioId == ownerId && m.EventoId == e.Id, ct))
+            throw new ConflictException("El evento tiene historial de movimientos; cancélalo en lugar de eliminarlo.", "EVENTO_CON_PAGOS");
         db.Eventos.Remove(e);
         try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { throw ConcurrencyConflict(); }
     }
@@ -219,6 +270,13 @@ public sealed class EventoService(
         return (total, paid, advanceCode, rate);
     }
 
+    private static decimal CalculateTotal(EventoEditableRequest r)
+    {
+        if (r.CostoBase < 0 || r.HorasExtra < 0 || r.CostoHoraExtra < 0)
+            throw new UnprocessableEntityException("Los importes y horas no pueden ser negativos.", "IMPORTE_INVALIDO");
+        return Math.Round(r.CostoBase + r.HorasExtra * r.CostoHoraExtra, 2, MidpointRounding.AwayFromZero);
+    }
+
     private static void EnsureCanConfirm(Agenda agenda, string state, decimal paid)
     {
         if (state == Evento.Confirmado && agenda.ExigirAnticipoParaConfirmar && paid <= 0)
@@ -234,6 +292,7 @@ public sealed class EventoService(
         catch (FormatException) { throw new UnprocessableEntityException("RowVersion debe ser una cadena Base64 válida.", "ROW_VERSION_INVALIDA"); }
     }
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static DateTime TruncateToSeconds(DateTime value) => value.AddTicks(-(value.Ticks % TimeSpan.TicksPerSecond));
     private static KeyNotFoundException NotFound() => new("El evento no existe o no está asignado a una agenda accesible.");
     private static ConflictException StateConflict() => new("La transición solicitada no es válida para el estado actual.", "TRANSICION_ESTADO_INVALIDA");
     private static ConflictException ConcurrencyConflict() => new("El evento cambió desde que se consultó. Recarga e inténtalo de nuevo.", "CONCURRENCY_CONFLICT");

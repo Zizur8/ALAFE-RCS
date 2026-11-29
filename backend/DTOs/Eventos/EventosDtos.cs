@@ -43,6 +43,10 @@ public abstract class EventoEditableRequest
 public sealed class CreateEventoRequest : EventoEditableRequest
 {
     [Range(1, int.MaxValue)] public int AgendaId { get; init; }
+    [RegularExpression("^(Efectivo|Transferencia)$")] public string? AnticipoMetodoPago { get; init; }
+    [StringLength(100)] public string? AnticipoReferencia { get; init; }
+    public DateTime? AnticipoFechaPagoLocal { get; init; }
+    [RegularExpression("^(Antes|Despues)$")] public string? AnticipoFechaPagoAmbiguityPreference { get; init; }
 }
 
 public sealed class UpdateEventoRequest : EventoEditableRequest

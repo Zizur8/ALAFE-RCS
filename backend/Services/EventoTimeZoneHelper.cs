@@ -17,6 +17,14 @@ public sealed class EventoTimeZoneHelper
         return ToUtc(zone, normalized, campo, null);
     }
 
+    public DateTime ConvertirFechaHoraLocal(string zonaHorariaIana, DateTime local, string campo, string? preferenciaDst)
+    {
+        var zone = ResolverZona(zonaHorariaIana);
+        if (preferenciaDst is not null && preferenciaDst is not ("Antes" or "Despues"))
+            throw new UnprocessableEntityException("La preferencia de desambiguación DST debe ser 'Antes' o 'Despues'.", "DESAMBIGUACION_DST_INVALIDA");
+        return ToUtc(zone, NormalizeLocal(local), campo, preferenciaDst);
+    }
+
     public TimeZoneInfo ResolverZona(string zonaHorariaIana)
     {
         try
