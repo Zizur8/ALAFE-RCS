@@ -8,7 +8,7 @@ public sealed class Evento
     public int Id { get; set; }
     public int PropietarioId { get; set; }
     public int AgendaId { get; set; }
-    public int ClienteId { get; set; }
+    public int? ClienteId { get; set; }
     public string Titulo { get; set; } = "";
     public string Estado { get; set; } = Pendiente;
     public bool EsEventoEspecial { get; set; }

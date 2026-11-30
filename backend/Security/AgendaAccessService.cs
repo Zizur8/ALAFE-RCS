@@ -7,7 +7,7 @@ namespace Alafe.Api.Security;
 
 public sealed class AgendaAccessService(AlafeDbContext db, ICurrentUserService currentUser) : IAgendaAccessService
 {
-    public IQueryable<Agenda> QueryAccessibleAgendas() => QueryAccessibleAgendas(tracking: false);
+    public IQueryable<Agenda> QueryAccessibleAgendas() => QueryAccessibleAgendas(tracking: true);
 
     private IQueryable<Agenda> QueryAccessibleAgendas(bool tracking, bool includeInactive = false)
     {
@@ -24,8 +24,8 @@ public sealed class AgendaAccessService(AlafeDbContext db, ICurrentUserService c
 
     public IQueryable<Agenda> QueryAccessibleAgendas(int usuarioId)
     {
-        var user = db.Usuarios.AsNoTracking().Where(u => u.Id == usuarioId && u.Activo && u.Propietario != null && u.Propietario.Activo);
-        return db.Agendas.AsNoTracking().Where(a => a.Activo && user.Any(u => u.PropietarioId == a.PropietarioId &&
+        var user = db.Usuarios.Where(u => u.Id == usuarioId && u.Activo && u.Propietario != null && u.Propietario.Activo);
+        return db.Agendas.Where(a => a.Activo && user.Any(u => u.PropietarioId == a.PropietarioId &&
             (u.EsPropietario || db.UsuarioAgendas.Any(ua => ua.UsuarioId == u.Id && ua.AgendaId == a.Id))));
     }
 
@@ -33,7 +33,7 @@ public sealed class AgendaAccessService(AlafeDbContext db, ICurrentUserService c
         QueryAccessibleAgendas().AnyAsync(a => a.Id == agendaId, cancellationToken);
 
     public async Task<Agenda> GetAccessibleAgendaAsync(int agendaId, CancellationToken cancellationToken = default) =>
-        await QueryAccessibleAgendas().SingleOrDefaultAsync(a => a.Id == agendaId, cancellationToken)
+        await QueryAccessibleAgendas(tracking: false).SingleOrDefaultAsync(a => a.Id == agendaId, cancellationToken)
         ?? throw new KeyNotFoundException("La agenda no existe o no está disponible.");
 
     public async Task<Agenda> GetAccessibleAgendaAsync(int agendaId, bool tracking, bool includeInactive = false,
