@@ -7,7 +7,7 @@ import {
   type AgendaProfile,
   type WeeklySchedule,
 } from '../../context/WorkspaceContext'
-import { getMonedas, getPaises, type MonedaCatalogo, type PaisCatalogo } from '../../features/catalogos/catalogosService'
+import { filterMonedasByUse, getMonedas, getPaises, type MonedaCatalogo, type PaisCatalogo } from '../../features/catalogos/catalogosService'
 import {
   getAgendasConfiguracion,
   createAgendaConfiguracion,
@@ -107,6 +107,9 @@ export default function AgendaSettings() {
   const [globalError, setGlobalError] = useState('')
   const [listError, setListError] = useState('')
   const [rowFeedback, setRowFeedback] = useState<Record<number, string>>({})
+  const agendaRequest = useRef(0)
+  const selectedAgendaRequest = useRef<number | null>(null)
+  useEffect(() => () => { agendaRequest.current++ }, [])
   const [editingAgendaId, setEditingAgendaId] = useState<number | null>(null)
   const [agendaDraft, setAgendaDraft] = useState<ConfiguracionOperativaAgenda | null>(null)
   const [agendaLoading, setAgendaLoading] = useState(false)
@@ -217,9 +220,14 @@ export default function AgendaSettings() {
     }
   }, [canListAllAgendas, agendaIdsKey])
 
+  const closeAgenda = () => {
+    selectedAgendaRequest.current = null
+    setEditingAgendaId(null)
+  }
+
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !agendaSaving) setEditingAgendaId(null)
+      if (event.key === 'Escape' && !agendaSaving) closeAgenda()
     }
     if (editingAgendaId !== null) window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
@@ -238,10 +246,10 @@ export default function AgendaSettings() {
     if (!createOpen) return
     setCreateDraft((draft) => ({
       ...draft,
-      monedaCodigo: sharedGlobalConfig?.monedaPredeterminadaCodigo || currencies[0]?.codigo || draft.monedaCodigo,
-      zonaHoraria: selectedAgenda.timeZone || draft.zonaHoraria || 'America/Matamoros',
+      monedaCodigo: sharedGlobalConfig?.monedaPredeterminadaCodigo || currencies.find((currency) => currency.habilitadaEnAgenda)?.codigo || draft.monedaCodigo,
+      zonaHoraria: selectedAgenda?.timeZone || draft.zonaHoraria || 'America/Matamoros',
     }))
-  }, [createOpen, sharedGlobalConfig, currencies, selectedAgenda.timeZone])
+  }, [createOpen, sharedGlobalConfig, currencies, selectedAgenda?.timeZone])
 
   const createAgenda = async () => {
     if (!canManageAgendas) return
@@ -327,6 +335,8 @@ export default function AgendaSettings() {
   }
 
   const openAgenda = async (agendaId: number) => {
+    const requestId = ++agendaRequest.current
+    selectedAgendaRequest.current = agendaId
     setEditingAgendaId(agendaId)
     setAgendaDraft(null)
     setAgendaError('')
@@ -334,16 +344,17 @@ export default function AgendaSettings() {
     setAgendaTab('general')
     setAgendaLoading(true)
     try {
-      setAgendaDraft(await getConfiguracionAgenda(agendaId))
+      const loaded = await getConfiguracionAgenda(agendaId)
+      if (agendaRequest.current === requestId && selectedAgendaRequest.current === agendaId) setAgendaDraft(loaded)
     } catch (error) {
-      setAgendaError(messageOf(error, 'No se pudo cargar la configuración de agenda.'))
+      if (agendaRequest.current === requestId && selectedAgendaRequest.current === agendaId && !(error instanceof Error && error.name === 'AbortError')) setAgendaError(messageOf(error, 'No se pudo cargar la configuración de agenda.'))
     } finally {
-      setAgendaLoading(false)
+      if (agendaRequest.current === requestId && selectedAgendaRequest.current === agendaId) setAgendaLoading(false)
     }
   }
 
   const saveAgenda = async () => {
-    if (!agendaDraft || !canEditAgenda) return
+    if (!agendaDraft || agendaDraft.id !== editingAgendaId || !canEditAgenda || agendaSaving) return
     setAgendaSaving(true)
     setAgendaError('')
     setAgendaMessage('')
@@ -481,7 +492,7 @@ export default function AgendaSettings() {
                           })
                         }
                       >
-                        {currencies.map((currency) => (
+                        {filterMonedasByUse(currencies, 'agenda', globalConfig.monedaPredeterminadaCodigo).map((currency) => (
                           <option key={currency.codigo} value={currency.codigo}>
                             {currency.nombre} ({currency.codigo})
                           </option>
@@ -677,7 +688,7 @@ export default function AgendaSettings() {
               <div className="settings-form-grid settings-create-form">
                 <label>Nombre de la agenda<input required autoFocus maxLength={150} value={createDraft.nombre} onChange={(event) => setCreateDraft({ ...createDraft, nombre: event.target.value })} /></label>
                 <label>Nombre predeterminado del evento<input required maxLength={150} value={createDraft.nombreEventoDefault} onChange={(event) => setCreateDraft({ ...createDraft, nombreEventoDefault: event.target.value })} /></label>
-                <label>Moneda<select required value={createDraft.monedaCodigo} onChange={(event) => setCreateDraft({ ...createDraft, monedaCodigo: event.target.value })}><option value="" disabled>Selecciona una moneda</option>{currencies.map((currency) => <option key={currency.codigo} value={currency.codigo}>{currency.nombre} ({currency.codigo})</option>)}</select></label>
+                <label>Moneda<select required value={createDraft.monedaCodigo} onChange={(event) => setCreateDraft({ ...createDraft, monedaCodigo: event.target.value })}><option value="" disabled>Selecciona una moneda</option>{filterMonedasByUse(currencies, 'agenda', createDraft.monedaCodigo).map((currency) => <option key={currency.codigo} value={currency.codigo}>{currency.nombre} ({currency.codigo})</option>)}</select></label>
                 <label>Zona horaria<select required value={createDraft.zonaHoraria} onChange={(event) => setCreateDraft({ ...createDraft, zonaHoraria: event.target.value })}>{Array.from(new Set([createDraft.zonaHoraria, ...COMMON_TIME_ZONES].filter(Boolean))).map((zone) => <option key={zone} value={zone}>{zone}</option>)}</select></label>
                 <label>Hora de apertura<input type="time" required value={createDraft.horaAperturaDefault} onChange={(event) => setCreateDraft({ ...createDraft, horaAperturaDefault: event.target.value })} /></label>
                 <label>Hora de cierre<input type="time" required value={createDraft.horaCierreDefault} onChange={(event) => setCreateDraft({ ...createDraft, horaCierreDefault: event.target.value })} /></label>
@@ -699,7 +710,7 @@ export default function AgendaSettings() {
         <div
           className="agenda-modal-backdrop"
           onMouseDown={(event) => {
-            if (!agendaSaving && event.target === event.currentTarget) setEditingAgendaId(null)
+            if (!agendaSaving && event.target === event.currentTarget) closeAgenda()
           }}
         >
           <section
@@ -722,7 +733,7 @@ export default function AgendaSettings() {
                 className="dialog-close"
                 aria-label="Cerrar"
                 disabled={agendaSaving}
-                onClick={() => setEditingAgendaId(null)}
+                onClick={() => closeAgenda()}
               >
                 ×
               </button>
@@ -837,23 +848,7 @@ export default function AgendaSettings() {
                             setAgendaDraft({ ...agendaDraft, monedaCodigo: event.target.value })
                           }
                         >
-                          {!currencies.some(
-                            (currency) => currency.codigo === agendaDraft.monedaCodigo,
-                          ) && (
-                            <option value={agendaDraft.monedaCodigo}>
-                              {agendaDraft.monedaCodigo} (actual)
-                            </option>
-                          )}
-                          {Array.from(
-                            new Map(
-                              [
-                                ...currencies.filter((currency) => currency.habilitadaEnAgenda),
-                                ...currencies.filter(
-                                  (currency) => currency.codigo === agendaDraft.monedaCodigo,
-                                ),
-                              ].map((currency) => [currency.codigo, currency]),
-                            ).values(),
-                          ).map((currency) => (
+                          {filterMonedasByUse(currencies, 'agenda', agendaDraft.monedaCodigo).map((currency) => (
                             <option key={currency.codigo} value={currency.codigo}>
                               {currency.nombre} ({currency.codigo})
                             </option>
@@ -1128,7 +1123,7 @@ export default function AgendaSettings() {
                   type="button"
                   className="cancel-button"
                   disabled={agendaSaving}
-                  onClick={() => setEditingAgendaId(null)}
+                  onClick={() => closeAgenda()}
                 >
                   Cancelar
                 </button>
@@ -1136,7 +1131,7 @@ export default function AgendaSettings() {
                   <button
                     type="button"
                     className="new-event-button"
-                    disabled={agendaLoading || agendaSaving || !agendaDraft}
+                    disabled={agendaLoading || agendaSaving || !agendaDraft || agendaDraft.id !== editingAgendaId}
                     onClick={validateAndSaveAgenda}
                   >
                     {agendaSaving ? 'Guardando…' : 'Guardar cambios'}
