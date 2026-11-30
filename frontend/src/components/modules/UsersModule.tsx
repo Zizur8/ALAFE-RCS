@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { getPaises, type PaisCatalogo } from '../../features/catalogos/catalogosService'
 import {
@@ -177,7 +177,14 @@ export default function UsersModule() {
   const groupedPermissions = useMemo(() => groupPermissions(permissions, roleDraft.permisoClaves), [permissions, roleDraft.permisoClaves])
   const readOnlyRole = Boolean(roles.find((role) => role.id === roleDraft.id)?.esSistema)
 
+  const userRequest = useRef(0)
+  const selectedUserRequest = useRef<number | null | undefined>(undefined)
+  useEffect(() => () => { userRequest.current++ }, [])
+
   async function openUser(item?: UsuarioDto) {
+    const requestId = ++userRequest.current
+    const selectedId = item?.id ?? null
+    selectedUserRequest.current = selectedId
     setError('')
     setNotice('')
     try {
@@ -185,6 +192,7 @@ export default function UsersModule() {
         canManageAgendas,
         item?.agendas ?? authUser?.agendas ?? [],
       )
+      if (userRequest.current !== requestId || selectedUserRequest.current !== selectedId) return
       setAgendas(assignable)
       setEditingUser(item ?? null)
       setUserDraft(
@@ -204,7 +212,7 @@ export default function UsersModule() {
       setShowUserPassword(false)
       setUserDialogOpen(true)
     } catch (reason) {
-      setError(messageOf(reason))
+      if (userRequest.current === requestId && selectedUserRequest.current === selectedId && !(reason instanceof Error && reason.name === 'AbortError')) setError(messageOf(reason))
     }
   }
 
@@ -375,6 +383,8 @@ export default function UsersModule() {
   }
 
   const closeUser = () => {
+    userRequest.current++
+    selectedUserRequest.current = undefined
     setEditingUser(null)
     setUserDialogOpen(false)
     setUserDraft(blankUser)

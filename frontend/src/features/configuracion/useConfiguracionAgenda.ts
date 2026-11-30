@@ -4,8 +4,8 @@ import { getConfiguracionAgenda, type ConfiguracionOperativaAgenda } from './con
 
 const SPANISH_WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 
-export function useConfiguracionAgenda(agendaId: number) {
-  const { selectedAgenda, agendaConfigRevision } = useWorkspace()
+export function useConfiguracionAgenda(agendaId: number | null | undefined) {
+  const { agendaConfigRevision } = useWorkspace()
   const [state, setState] = useState<{ agendaId: number; revision: number; config: ConfiguracionOperativaAgenda | null }>({
     agendaId: 0,
     revision: -1,
@@ -14,7 +14,7 @@ export function useConfiguracionAgenda(agendaId: number) {
   const [loadingAgendaId, setLoadingAgendaId] = useState(0)
 
   useEffect(() => {
-    if (agendaId <= 0) return
+    if (agendaId == null || agendaId <= 0) return
     const controller = new AbortController()
     let live = true
     setLoadingAgendaId(agendaId)
@@ -32,9 +32,10 @@ export function useConfiguracionAgenda(agendaId: number) {
       live = false
       controller.abort()
     }
-  }, [agendaId, selectedAgenda.weeklySchedule, agendaConfigRevision])
+  }, [agendaId, agendaConfigRevision])
 
-  const config = state.agendaId === agendaId && state.revision === agendaConfigRevision ? state.config : null
+  const validAgenda = agendaId != null && agendaId > 0
+  const config = validAgenda && state.agendaId === agendaId && state.revision === agendaConfigRevision ? state.config : null
 
   const schedule = useMemo<Record<string, { start: string; end: string }>>(
     () =>
@@ -47,5 +48,5 @@ export function useConfiguracionAgenda(agendaId: number) {
     [config],
   )
 
-  return { config, schedule, isLoading: loadingAgendaId === agendaId || state.agendaId !== agendaId || state.revision !== agendaConfigRevision }
+  return { config, schedule, isLoading: validAgenda && (loadingAgendaId === agendaId || state.agendaId !== agendaId || state.revision !== agendaConfigRevision) }
 }

@@ -5,6 +5,27 @@ export interface MonedaCatalogo {
   nombre: string
   simbolo: string
   habilitadaEnAgenda: boolean
+  habilitadaEnMovimiento: boolean
+}
+
+export function filterMonedasByUse(
+  currencies: MonedaCatalogo[],
+  use: 'agenda' | 'movimiento',
+  currentCode?: string | null,
+): MonedaCatalogo[] {
+  const selected = currencies.filter((currency) =>
+    use === 'agenda' ? currency.habilitadaEnAgenda : currency.habilitadaEnMovimiento,
+  )
+  if (currentCode && !selected.some((currency) => currency.codigo === currentCode)) {
+    selected.push(currencies.find((currency) => currency.codigo === currentCode) ?? {
+      codigo: currentCode,
+      nombre: `${currentCode} (actual)`,
+      simbolo: '$',
+      habilitadaEnAgenda: false,
+      habilitadaEnMovimiento: false,
+    })
+  }
+  return [...new Map(selected.map((currency) => [currency.codigo, currency])).values()]
 }
 
 export interface PaisCatalogo {

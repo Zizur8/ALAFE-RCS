@@ -22,6 +22,7 @@ const getClientInitials = (name: string) => {
 export interface EventClientSectionProps {
   clients: ClienteDto[]
   selected: ClienteDto | undefined
+  canConsultClients: boolean
   canManageClients: boolean
   saving: boolean
   errorMessage?: string
@@ -33,6 +34,7 @@ export interface EventClientSectionProps {
 export default function EventClientSection({
   clients,
   selected,
+  canConsultClients,
   canManageClients,
   saving,
   errorMessage,
@@ -40,6 +42,10 @@ export default function EventClientSection({
   onClientCreated,
   onError,
 }: EventClientSectionProps) {
+  const [creatingClient, setCreatingClient] = useState(false)
+  const creatingClientRef = useRef(false)
+  const mountedRef = useRef(false)
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false } }, [])
   const [query, setQuery] = useState('')
   const [clientSearchOpen, setClientSearchOpen] = useState(false)
   const [clientDropdownUp, setClientDropdownUp] = useState(false)
@@ -133,6 +139,9 @@ export default function EventClientSection({
   }
 
   const saveClient = async () => {
+    if (creatingClientRef.current) return
+    creatingClientRef.current = true
+    setCreatingClient(true)
     try {
       const created = await createCliente({
         ...newClient,
@@ -142,6 +151,7 @@ export default function EventClientSection({
         direccion: newClient.direccion?.trim() || null,
         notas: newClient.notas?.trim() || null,
       })
+      if (!mountedRef.current) return
       onClientCreated(created)
       setQuery('')
       setClientSearchOpen(false)
@@ -150,7 +160,10 @@ export default function EventClientSection({
       setNewClient({ ...emptyClient })
       onError(null)
     } catch (e) {
-      onError(getEventoErrorMessage(e))
+      if (mountedRef.current) onError(getEventoErrorMessage(e))
+    } finally {
+      creatingClientRef.current = false
+      if (mountedRef.current) setCreatingClient(false)
     }
   }
 
@@ -231,7 +244,7 @@ export default function EventClientSection({
           <h3>Cliente (opcional)</h3>
           <p>Elige quién reservó o deja el evento sin cliente.</p>
         </div>
-        {!newClientOpen && canManageClients && (
+        {!newClientOpen && canConsultClients && canManageClients && (
           <button
             type="button"
             className="new-client-trigger"
@@ -242,7 +255,8 @@ export default function EventClientSection({
         )}
       </div>
 
-      {!newClientOpen &&
+      {!canConsultClients && <p>{selected ? `Cliente actual: ${selected.nombreCompleto}. ` : 'Evento sin cliente. '}No tienes permiso para consultar el directorio de clientes.</p>}
+      {canConsultClients && !newClientOpen &&
         (selected ? (
           <div className="selected-client">
             <div className="selected-client__identity">
@@ -473,6 +487,7 @@ export default function EventClientSection({
             <button
               type="button"
               className="cancel-button"
+              disabled={creatingClient}
               onClick={() => {
                 setNewClientOpen(false)
                 setNewClient({ ...emptyClient })
@@ -485,7 +500,7 @@ export default function EventClientSection({
               type="button"
               className="new-client-save"
               disabled={
-                saving ||
+                saving || creatingClient ||
                 newClient.nombreCompleto.trim().length < 2 ||
                 newClient.telefono.trim().length < 4
               }
