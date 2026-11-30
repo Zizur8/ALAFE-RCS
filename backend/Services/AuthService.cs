@@ -187,7 +187,8 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
         var owner = user.Propietario;
         var plan = owner.Plan;
         return new MeResponse(user.NombreCompleto, user.TemaVisual, user.VistaAgendaDefault, user.Rol.Nombre, user.EsPropietario,
-            permissions, new MePlanResponse(plan.Nombre, plan.IncluyeMovimientos, plan.IncluyeReportes, plan.IncluyeInventario), agendas);
+            permissions, new MePlanResponse(plan.Nombre, plan.IncluyeMovimientos, plan.IncluyeReportes, plan.IncluyeInventario,
+                plan.LimiteAgendas), agendas);
     }
 
     private async Task<AuthSessionResult> CreateSessionAsync(Usuario user, bool rememberMe, string? ip, string? userAgent, CancellationToken ct)

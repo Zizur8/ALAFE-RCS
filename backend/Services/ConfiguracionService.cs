@@ -36,9 +36,12 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         var code = request.MonedaPredeterminadaCodigo.Trim().ToUpperInvariant();
         if (!await db.Monedas.AnyAsync(x => x.Codigo == code, cancellationToken)) throw new ArgumentException("La moneda indicada no existe.");
         if (!DateFormats.Contains(request.FormatoFecha, StringComparer.Ordinal)) throw new ArgumentException("FormatoFecha debe ser 'DD/MM/YYYY', 'MM/DD/YYYY' o 'YYYY-MM-DD'.");
+        if (request.TipoCambioUsdMxn is <= 0 or > 999999.9999m)
+            throw new ArgumentException("TipoCambioUsdMxn debe ser mayor que cero y no superar 999999.9999.");
         var config = await db.ConfiguracionesPropietario.SingleOrDefaultAsync(x => x.PropietarioId == OwnerId, cancellationToken);
         if (config is null) config = new ConfiguracionPropietario { PropietarioId = OwnerId };
         config.MonedaPredeterminadaCodigo = code;
+        if (request.TipoCambioUsdMxn.HasValue) config.TipoCambioUsdMxn = request.TipoCambioUsdMxn.Value;
         config.FormatoFecha = request.FormatoFecha;
         config.MostrarFinesDeSemanaPrimero = request.MostrarFinesDeSemanaPrimero;
         config.FechaActualizacion = DateTime.UtcNow;
@@ -68,8 +71,33 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
 
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
         var a = await agendaAccess.GetAccessibleAgendaAsync(agendaId, tracking: true, cancellationToken: cancellationToken);
+        var phoneCountry = request.TelefonoPaisCodigo is null ? a.TelefonoPaisCodigo : Clean(request.TelefonoPaisCodigo)?.ToUpperInvariant();
+        var phone = request.TelefonoContacto is null ? a.TelefonoContacto : Clean(request.TelefonoContacto);
+        var address = request.DireccionNegocio is null ? a.DireccionNegocio : Clean(request.DireccionNegocio);
+        if (request.TelefonoPaisCodigo is not null || request.TelefonoContacto is not null)
+        {
+            if (phoneCountry is not null && (phoneCountry.Length != 2 || !phoneCountry.All(char.IsAsciiLetter)))
+                throw new ArgumentException("El código de país debe contener dos letras.");
+            if (phone?.Length > 20) throw new ArgumentException("El teléfono no puede superar 20 caracteres.");
+            if (request.TelefonoContacto is not null && phone is not null && phoneCountry is null)
+                throw new ArgumentException("Selecciona el país del teléfono de contacto.");
+            if (phoneCountry is not null) await EnsureActiveCountryAsync(phoneCountry, cancellationToken);
+            if (request.TelefonoContacto is not null && phone is not null) phone = NormalizePhone(phone);
+        }
+        if (address?.Length > 200) throw new ArgumentException("La dirección no puede superar 200 caracteres.");
+        a.TelefonoPaisCodigo = phoneCountry;
+        a.TelefonoContacto = phone;
+        a.DireccionNegocio = address;
         var oldNote = a.NotaGeneral;
+        var defaultEventName = request.NombreEventoDefault is null
+            ? (string.IsNullOrWhiteSpace(a.NombreEventoDefault) ? "Evento" : a.NombreEventoDefault.Trim())
+            : request.NombreEventoDefault.Trim();
+        if (string.IsNullOrWhiteSpace(defaultEventName))
+            throw new ArgumentException("NombreEventoDefault es obligatorio.");
+        if (defaultEventName.Length > 150)
+            throw new ArgumentException("NombreEventoDefault no puede superar 150 caracteres.");
         a.NombreComercial = Clean(request.NombreComercial);
+        a.NombreEventoDefault = defaultEventName;
         a.MonedaCodigo = currency;
         a.ZonaHoraria = zone;
         a.ExigirAnticipoParaConfirmar = request.ExigirAnticipoParaConfirmar;
@@ -105,7 +133,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         return ToOperativaDto(a, schedules);
     }
 
-    private static ConfiguracionPropietarioDto ToGlobalDto(ConfiguracionPropietario x) => new(x.PropietarioId, x.MonedaPredeterminadaCodigo, x.FormatoFecha, x.MostrarFinesDeSemanaPrimero, x.FechaActualizacion);
+    private static ConfiguracionPropietarioDto ToGlobalDto(ConfiguracionPropietario x) => new(x.PropietarioId, x.MonedaPredeterminadaCodigo, x.TipoCambioUsdMxn, x.FormatoFecha, x.MostrarFinesDeSemanaPrimero, x.FechaActualizacion);
     private static ConfiguracionOperativaAgendaDto ToOperativaDto(Agenda x, IEnumerable<AgendaHorarioDefault> horarios)
     {
         var byDay = horarios.ToDictionary(h => h.DiaSemana);
@@ -119,7 +147,9 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
                 TimeOnly.FromTimeSpan(horario.HoraFin).ToString("HH:mm", CultureInfo.InvariantCulture));
         }).ToList();
         return new ConfiguracionOperativaAgendaDto(x.Id, x.Nombre, x.NombreComercial, x.MonedaCodigo, x.ZonaHoraria,
-            x.ExigirAnticipoParaConfirmar, x.PermitirTraslapes, x.NotaGeneral, x.MostrarNotaGeneral, days);
+            string.IsNullOrWhiteSpace(x.NombreEventoDefault) ? "Evento" : x.NombreEventoDefault.Trim(),
+            x.ExigirAnticipoParaConfirmar, x.PermitirTraslapes, x.NotaGeneral, x.MostrarNotaGeneral, days,
+            x.TelefonoPaisCodigo, x.TelefonoContacto, x.DireccionNegocio);
     }
 
     private static List<AgendaHorarioDefault> ValidateHorarios(IReadOnlyCollection<ActualizarAgendaHorarioDefaultRequest>? schedules)
@@ -198,7 +228,11 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         var ownerId = OwnerId;
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         await EnsureAgendaCapacityAsync(ownerId, cancellationToken);
-        var normalized = await ValidateAgendaRequestAsync(request, cancellationToken);
+        var defaultCurrency = await db.ConfiguracionesPropietario.AsNoTracking()
+            .Where(x => x.PropietarioId == ownerId)
+            .Select(x => x.MonedaPredeterminadaCodigo)
+            .SingleOrDefaultAsync(cancellationToken) ?? "MXN";
+        var normalized = await ValidateAgendaRequestAsync(request, defaultCurrency, cancellationToken);
         if (await db.Agendas.ForOwner(ownerId).AnyAsync(a => a.Nombre == normalized.Nombre, cancellationToken))
             throw new ConflictException("Ya existe una agenda con ese nombre en este espacio de trabajo.");
         var now = DateTime.UtcNow;
@@ -224,6 +258,11 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         agenda.HorariosDefault = AgendaHorarioDefault.CrearDefaults(agenda);
         db.Agendas.Add(agenda);
         await db.SaveChangesAsync(cancellationToken);
+        if (!currentUser.EsPropietario)
+        {
+            db.UsuarioAgendas.Add(new UsuarioAgenda { UsuarioId = UserId, AgendaId = agenda.Id, FechaAsignacion = now });
+            await db.SaveChangesAsync(cancellationToken);
+        }
         await tx.CommitAsync(cancellationToken);
         return ToDto(agenda);
     }
@@ -234,7 +273,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         var agenda = await db.Agendas.ForOwner(ownerId).SingleOrDefaultAsync(a => a.Id == agendaId, cancellationToken)
             ?? throw new KeyNotFoundException("La agenda no existe en este espacio de trabajo.");
         var oldNote = agenda.NotaGeneral;
-        var normalized = await ValidateAgendaRequestAsync(request, cancellationToken);
+        var normalized = await ValidateAgendaRequestAsync(request, agenda.MonedaCodigo, cancellationToken);
         if (await db.Agendas.ForOwner(ownerId).AnyAsync(a => a.Id != agendaId && a.Nombre == normalized.Nombre, cancellationToken))
             throw new ConflictException("Ya existe una agenda con ese nombre en este espacio de trabajo.");
 
@@ -278,14 +317,14 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
             .Select(p => p.Plan!.LimiteAgendas).SingleOrDefaultAsync(ct);
         if (limit is null) return;
         var count = await db.Agendas.ForOwner(ownerId).CountAsync(a => a.Activo, ct);
-        if (count >= limit.Value) throw new ArgumentException("Se alcanzó el límite de agendas activas del plan.");
+        if (count >= limit.Value) throw new ConflictException("Has alcanzado el límite de agendas de tu plan.");
     }
 
     private async Task<(string Nombre, string MonedaCodigo, string ZonaHoraria, string NombreEventoDefault,
         TimeSpan HoraApertura, TimeSpan HoraCierre, string? TelefonoPaisCodigo, string? TelefonoContacto)> ValidateAgendaRequestAsync(
-        GuardarAgendaRequest request, CancellationToken ct)
+        GuardarAgendaRequest request, string fallbackCurrency, CancellationToken ct)
     {
-        var moneda = request.MonedaCodigo.Trim().ToUpperInvariant();
+        var moneda = (request.MonedaCodigo ?? fallbackCurrency).Trim().ToUpperInvariant();
         if (!await db.Monedas.AnyAsync(m => m.Codigo == moneda && m.Activo && m.HabilitadaEnAgenda, ct))
             throw new ArgumentException("La moneda debe estar activa y habilitada para agendas.");
         var zone = request.ZonaHoraria.Trim();

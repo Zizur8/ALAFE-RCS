@@ -148,6 +148,8 @@ public sealed class EventoService(
         if (newTotal < e.MontoPagado)
             throw new UnprocessableEntityException("El total no puede ser menor que lo pagado. Registra primero una devolución por la diferencia.",
                 "TOTAL_MENOR_A_PAGADO", new { montoTotal = newTotal, montoPagado = e.MontoPagado });
+        var resultingState = request.Estado == Evento.Pendiente ? Evento.Pendiente : e.Estado;
+        EnsureCanConfirm(agenda, request.Estado == Evento.Confirmado ? Evento.Confirmado : resultingState, e.MontoPagado);
         var intervalChanged = e.InicioLocal != times.InicioLocal || e.FinLocal != times.FinLocal || e.TieneDecoracion != request.TieneDecoracion || e.DecoracionInicioLocal != times.DecoracionInicioLocal || e.HorasExtra != request.HorasExtra;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (intervalChanged && !agenda.PermitirTraslapes)
@@ -270,13 +272,15 @@ public sealed class EventoService(
         if (r.AnticipoMonto == 0) return (total, 0, null, null);
         var advanceCode = string.IsNullOrWhiteSpace(r.AnticipoMonedaCodigo) ? currency : r.AnticipoMonedaCodigo.Trim().ToUpperInvariant();
         decimal paid; decimal? rate;
-        if (advanceCode == currency) { paid = r.AnticipoMonto; rate = null; }
-        else
+        if (advanceCode != currency)
         {
             if (!await db.Monedas.AnyAsync(m => m.Codigo == advanceCode, ct)) throw new UnprocessableEntityException("La moneda de anticipo no existe.", "MONEDA_INVALIDA");
             if (r.AnticipoTipoCambio is null or <= 0) throw new UnprocessableEntityException("El tipo de cambio debe ser mayor que cero.", "TIPO_CAMBIO_INVALIDO");
-            rate = r.AnticipoTipoCambio; paid = Math.Round(r.AnticipoMonto * rate.Value, 2, MidpointRounding.AwayFromZero);
+            rate = r.AnticipoTipoCambio;
         }
+        else rate = null;
+        var conversion = CurrencyConversion.Convertir(r.AnticipoMonto, advanceCode, currency, rate ?? 1.0000m);
+        paid = conversion.MontoEquivalente;
         if (paid > total) throw new UnprocessableEntityException("El anticipo convertido supera el total del evento.", "ANTICIPO_SUPERA_TOTAL");
         return (total, paid, advanceCode, rate);
     }
