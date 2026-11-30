@@ -62,9 +62,14 @@ public sealed class ConfiguracionPropietarioConfiguration : IEntityTypeConfigura
 {
     public void Configure(EntityTypeBuilder<ConfiguracionPropietario> b)
     {
-        b.ToTable("ConfiguracionPropietario", t => t.HasCheckConstraint("CK_ConfProp_FormatoFecha", "FormatoFecha IN ('DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD')"));
+        b.ToTable("ConfiguracionPropietario", t =>
+        {
+            t.HasCheckConstraint("CK_ConfProp_FormatoFecha", "FormatoFecha IN ('DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD')");
+            t.HasCheckConstraint("CK_ConfProp_TipoCambioUsdMxn", "TipoCambioUsdMxn > 0");
+        });
         b.HasKey(x => x.PropietarioId).HasName("PK_ConfiguracionPropietario");
         b.Property(x => x.MonedaPredeterminadaCodigo).HasColumnType("char(3)").HasMaxLength(3).IsFixedLength().IsUnicode(false).HasDefaultValue("MXN");
+        b.Property(x => x.TipoCambioUsdMxn).HasColumnType("decimal(10,4)").HasPrecision(10, 4).HasDefaultValue(18.0000m);
         b.Property(x => x.FormatoFecha).HasColumnType("varchar(16)").HasMaxLength(16).IsUnicode(false).HasDefaultValue("DD/MM/YYYY");
         b.Property(x => x.MostrarFinesDeSemanaPrimero).HasDefaultValue(false);
         b.Property(x => x.FechaActualizacion).HasColumnType("datetime2(3)").HasPrecision(3).HasDefaultValueSql("SYSUTCDATETIME()");
