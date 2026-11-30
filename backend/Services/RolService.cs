@@ -30,7 +30,7 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
     {
         var ownerId = OwnerId;
         var name = request.Nombre.Trim();
-        if (await db.Roles.ForOwner(ownerId).AnyAsync(r => r.Nombre.ToLower() == name.ToLower(), cancellationToken))
+        if (await db.Roles.ForOwner(ownerId).AnyAsync(r => r.Nombre == name, cancellationToken))
             throw new ConflictException("Ya existe un rol con ese nombre en este espacio de trabajo.");
         var permissions = await ResolvePermissionsAsync(request.PermisoClaves, cancellationToken);
         var role = new Rol { PropietarioId = ownerId, Nombre = name, Descripcion = Clean(request.Descripcion), EsSistema = false,
@@ -51,7 +51,7 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
         var name = request.Nombre.Trim();
         if (role.EsSistema)
             throw new ForbiddenException("Los roles de sistema no se pueden modificar.");
-        if (await db.Roles.ForOwner(ownerId).AnyAsync(r => r.Id != role.Id && r.Nombre.ToLower() == name.ToLower(), cancellationToken))
+        if (await db.Roles.ForOwner(ownerId).AnyAsync(r => r.Id != role.Id && r.Nombre == name, cancellationToken))
             throw new ConflictException("Ya existe un rol con ese nombre en este espacio de trabajo.");
         var permissions = await ResolvePermissionsAsync(request.PermisoClaves, cancellationToken);
         var oldKeys = role.RolPermisos.Where(rp => rp.Permiso != null).Select(rp => rp.Permiso!.Clave).OrderBy(k => k).ToArray();

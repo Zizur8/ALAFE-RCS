@@ -1,4 +1,5 @@
 using System.Data;
+using Alafe.Api.Common;
 using Alafe.Api.Data;
 using Alafe.Api.Data.Extensions;
 using Alafe.Api.DTOs.Usuarios;
@@ -66,12 +67,12 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         var correo = request.Correo.Trim().ToLowerInvariant();
         var phone = NormalizePhone(request.Telefono);
         var phoneCountry = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
-        await EnsurePhoneCountryAsync(phoneCountry, cancellationToken);
+        await db.EnsurePhoneCountryAsync(phoneCountry, cancellationToken);
         await ValidateRoleAsync(ownerId, request.RolId, cancellationToken);
         var agendaIds = await ValidateAgendasAsync(ownerId, request.AgendaIds, cancellationToken);
 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        if (await db.Usuarios.AnyAsync(u => u.Correo.ToLower() == correo, cancellationToken))
+        if (await db.Usuarios.AnyAsync(u => u.Correo == correo, cancellationToken))
             throw new ConflictException("Ya existe un usuario con ese correo.");
         await EnsureUserCapacityAsync(ownerId, cancellationToken);
 
@@ -102,7 +103,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
             throw new ForbiddenException("No se puede cambiar el rol ni desactivar al titular del espacio de trabajo.");
         var phone = NormalizePhone(request.Telefono);
         var phoneCountry = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
-        await EnsurePhoneCountryAsync(phoneCountry, cancellationToken);
+        await db.EnsurePhoneCountryAsync(phoneCountry, cancellationToken);
         await ValidateRoleAsync(ownerId, request.RolId, cancellationToken);
         var agendaIds = await ValidateAgendasAsync(ownerId, request.AgendaIds, cancellationToken);
 
@@ -157,13 +158,6 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         if (limit is null) return;
         var activeCount = await db.Usuarios.ForOwner(ownerId).CountAsync(u => u.Activo, ct);
         if (activeCount >= limit.Value) throw new ArgumentException("Se alcanzó el límite de usuarios activos del plan.");
-    }
-
-    private async Task EnsurePhoneCountryAsync(string code, CancellationToken ct)
-    {
-        var country = await db.Paises.AsNoTracking().SingleOrDefaultAsync(p => p.Codigo == code, ct)
-            ?? throw new ArgumentException("El país del teléfono no existe.");
-        if (!country.Activo) throw new ArgumentException("El país del teléfono no está activo.");
     }
 
     private async Task ValidateRoleAsync(int ownerId, int roleId, CancellationToken ct)

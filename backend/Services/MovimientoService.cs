@@ -1,3 +1,4 @@
+using Alafe.Api.Common;
 using Alafe.Api.Data;
 using Alafe.Api.Data.Extensions;
 using Alafe.Api.DTOs.Movimientos;
@@ -9,7 +10,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Alafe.Api.Services;
 
 public sealed class MovimientoService(
-    AlafeDbContext db, ICurrentUserService currentUser, EventoTimeZoneHelper timeHelper) : IMovimientoService
+    AlafeDbContext db, ICurrentUserService currentUser, IAgendaAccessService agendaAccess,
+    EventoTimeZoneHelper timeHelper) : IMovimientoService
 {
     private int PropietarioId => currentUser.PropietarioId ?? throw new UnauthorizedAccessException("La sesión no contiene un propietario válido.");
     private int UsuarioId => currentUser.UsuarioId ?? throw new UnauthorizedAccessException("La sesión no contiene un usuario válido.");
@@ -17,7 +19,9 @@ public sealed class MovimientoService(
     public async Task<EventoMovimientosResponseDto> GetByEventoAsync(int eventoId, CancellationToken ct = default)
     {
         var ownerId = PropietarioId;
+        var accessibleAgendaIds = agendaAccess.QueryAccessibleAgendas().Select(a => a.Id);
         var evento = await db.Eventos.AsNoTracking().ForOwner(ownerId)
+            .Where(e => accessibleAgendaIds.Contains(e.AgendaId))
             .Include(e => e.Cliente).Include(e => e.Agenda)
             .SingleOrDefaultAsync(e => e.Id == eventoId, ct)
             ?? throw new KeyNotFoundException("El evento no existe en este espacio de trabajo.");
@@ -53,8 +57,9 @@ public sealed class MovimientoService(
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await AcquireEventoLockAsync(ownerId, eventoId, tx, ct);
 
+        var accessibleAgendaIds = agendaAccess.QueryAccessibleAgendas().Select(a => a.Id);
         var evento = await db.Eventos.ForOwner(ownerId).Include(e => e.Agenda)
-            .SingleOrDefaultAsync(e => e.Id == eventoId, ct)
+            .SingleOrDefaultAsync(e => e.Id == eventoId && accessibleAgendaIds.Contains(e.AgendaId), ct)
             ?? throw new KeyNotFoundException("El evento no existe en este espacio de trabajo.");
         if (evento.Agenda is null) throw new KeyNotFoundException("La agenda del evento no existe en este espacio de trabajo.");
 
@@ -81,7 +86,7 @@ public sealed class MovimientoService(
 
         var monedaCodigo = request.MonedaCodigo?.Trim().ToUpperInvariant();
         if (string.IsNullOrWhiteSpace(monedaCodigo) || monedaCodigo.Length != 3 ||
-            !await db.Monedas.AnyAsync(m => m.Codigo == monedaCodigo && m.Activo, ct))
+            !await db.Monedas.AnyAsync(m => m.Codigo == monedaCodigo && m.Activo && m.HabilitadaEnMovimiento, ct))
             throw Invalid("La moneda no existe o está inactiva.", "MONEDA_INVALIDA", new { monedaCodigo });
 
         decimal tipoCambio;
@@ -102,18 +107,18 @@ public sealed class MovimientoService(
         if (montoEquivalente <= 0)
             throw Invalid("El monto equivalente debe ser mayor que cero.", "MONTO_INVALIDO");
 
-        var nowUtc = TruncateToSeconds(DateTime.UtcNow);
+        var nowUtc = DateTime.UtcNow.TruncateToSeconds();
         var zone = timeHelper.ResolverZona(evento.ZonaHorariaIana);
         DateTime fechaLocal;
         DateTime fechaUtc;
         if (request.FechaPagoLocal is null)
         {
             fechaUtc = nowUtc;
-            fechaLocal = DateTime.SpecifyKind(TruncateToSeconds(TimeZoneInfo.ConvertTimeFromUtc(nowUtc, zone)), DateTimeKind.Unspecified);
+            fechaLocal = DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(nowUtc, zone).TruncateToSeconds(), DateTimeKind.Unspecified);
         }
         else
         {
-            fechaLocal = DateTime.SpecifyKind(TruncateToSeconds(request.FechaPagoLocal.Value), DateTimeKind.Unspecified);
+            fechaLocal = DateTime.SpecifyKind(request.FechaPagoLocal.Value.TruncateToSeconds(), DateTimeKind.Unspecified);
             var fechaActualLocal = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, zone).Date;
             if (fechaLocal.Date > fechaActualLocal)
                 throw Invalid("La fecha del pago no puede ser posterior al día actual en la zona del evento.",
@@ -146,7 +151,7 @@ public sealed class MovimientoService(
             PropietarioId = ownerId, AgendaId = evento.AgendaId, EventoId = evento.Id,
             Tipo = tipo!, Concepto = concepto!, MetodoPago = metodo!, MonedaCodigo = monedaCodigo!,
             MontoOriginal = request.MontoOriginal, TipoCambio = tipoCambio, MontoEquivalente = montoEquivalente,
-            Referencia = Normalize(request.Referencia), Notas = Normalize(request.Notas),
+            Referencia = request.Referencia.NormalizeOptional(), Notas = request.Notas.NormalizeOptional(),
             FechaPagoLocal = fechaLocal, FechaPagoUtc = fechaUtc, FechaRegistroUtc = nowUtc,
             RegistradoPorUsuarioId = userId
         };
@@ -176,7 +181,7 @@ public sealed class MovimientoService(
     {
         var ownerId = PropietarioId;
         var userId = UsuarioId;
-        var motivo = Normalize(request.Motivo);
+        var motivo = request.Motivo.NormalizeOptional();
         if (string.IsNullOrWhiteSpace(motivo) || motivo.Length > 300)
             throw Invalid("El motivo de anulación es obligatorio y admite hasta 300 caracteres.", "MOTIVO_ANULACION_INVALIDO");
         if (string.IsNullOrWhiteSpace(request.RowVersion))
@@ -185,8 +190,9 @@ public sealed class MovimientoService(
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await AcquireEventoLockAsync(ownerId, eventoId, tx, ct);
+        var accessibleAgendaIds = agendaAccess.QueryAccessibleAgendas().Select(a => a.Id);
         var evento = await db.Eventos.ForOwner(ownerId).Include(e => e.Agenda)
-            .SingleOrDefaultAsync(e => e.Id == eventoId, ct)
+            .SingleOrDefaultAsync(e => e.Id == eventoId && accessibleAgendaIds.Contains(e.AgendaId), ct)
             ?? throw new KeyNotFoundException("El evento no existe en este espacio de trabajo.");
         var movimiento = await db.Movimientos
             .SingleOrDefaultAsync(m => m.PropietarioId == ownerId && m.EventoId == eventoId && m.Id == movimientoId, ct)
@@ -200,7 +206,7 @@ public sealed class MovimientoService(
         if (nuevoMontoPagado > evento.MontoTotal)
             throw Invalid("La anulación dejaría el monto pagado por encima del total.", "ANULACION_EXCEDE_TOTAL", new { nuevoMontoPagado, montoTotal = evento.MontoTotal });
 
-        var nowUtc = TruncateToSeconds(DateTime.UtcNow);
+        var nowUtc = DateTime.UtcNow.TruncateToSeconds();
         db.Entry(movimiento).Property(m => m.RowVersion).OriginalValue = expectedVersion;
         db.Entry(evento).Property(e => e.RowVersion).OriginalValue = evento.RowVersion;
         movimiento.Anulado = true;
@@ -233,22 +239,14 @@ public sealed class MovimientoService(
                         (!excludedMovimientoId.HasValue || m.Id != excludedMovimientoId.Value))
             .SumAsync(m => m.Tipo == "Pago" ? m.MontoEquivalente : -m.MontoEquivalente, ct);
 
-    private static async Task AcquireEventoLockAsync(int ownerId, int eventoId, IDbContextTransaction tx, CancellationToken ct)
+    private async Task AcquireEventoLockAsync(int ownerId, int eventoId, IDbContextTransaction tx, CancellationToken ct)
     {
-        var connection = tx.GetDbTransaction().Connection!;
-        await using var command = connection.CreateCommand();
-        command.Transaction = tx.GetDbTransaction();
-        command.CommandText = "DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource=@resource, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=5000; SELECT @r;";
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = "@resource";
-        parameter.Value = $"evento_mov:{ownerId}:{eventoId}";
-        command.Parameters.Add(parameter);
-        var result = Convert.ToInt32(await command.ExecuteScalarAsync(ct));
+        var result = await db.Database.AcquireExclusiveAppLockAsync(tx, $"evento_mov:{ownerId}:{eventoId}", 5000, ct);
         if (result < 0) throw new ServiceUnavailableException("El evento está ocupado; vuelve a intentar.", "EVENTO_OCUPADO", new { propietarioId = ownerId, eventoId });
     }
 
     private static EventoMovimientosResponseDto ToResponse(Evento evento, IReadOnlyList<MovimientoDto> movimientos) =>
-        new(evento.Id, evento.Titulo, evento.Cliente?.NombreCompleto ?? "", evento.Estado, evento.MonedaCodigo,
+        new(evento.Id, evento.Titulo, evento.Cliente != null ? evento.Cliente.NombreCompleto : null, evento.Estado, evento.MonedaCodigo,
             evento.ZonaHorariaIana, evento.MontoTotal, evento.MontoPagado, evento.MontoTotal - evento.MontoPagado,
             evento.HorasExtra, evento.CostoHoraExtra, Convert.ToBase64String(evento.RowVersion),
             evento.Agenda?.ExigirAnticipoParaConfirmar ?? false, movimientos);
@@ -266,11 +264,6 @@ public sealed class MovimientoService(
             throw Invalid("RowVersion debe ser una cadena Base64 válida.", "ROW_VERSION_INVALIDA");
         }
     }
-
-    private static DateTime TruncateToSeconds(DateTime value) =>
-        value.AddTicks(-(value.Ticks % TimeSpan.TicksPerSecond));
-
-    private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static UnprocessableEntityException Invalid(string message, string code, object? meta = null) =>
         new(message, code, meta);
