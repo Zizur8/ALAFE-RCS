@@ -7,7 +7,8 @@ public sealed record EtiquetaResumenDto(int Id, string Nombre, string Tono);
 public sealed record EtiquetaClienteDto(int Id, string Nombre, string? Descripcion, string Tono, bool Activo, int TotalClientes);
 public sealed record ClientesEstadisticasDto(int TotalClientes, int Activos, int Inactivos);
 public sealed record ClientesPaginadosDto(IReadOnlyList<ClienteDto> Items, int Pagina, int TamanoPagina, int TotalItems, int TotalPaginas, bool TieneAnterior, bool TieneSiguiente, ClientesEstadisticasDto Estadisticas);
-public sealed record ClienteDto(int Id, string NombreCompleto, string TelefonoPaisCodigo, string Telefono, string? Correo, string? Direccion, string? Notas, bool Activo, DateTime FechaCreacion, int TotalEventos, DateTime? UltimoEventoFecha, decimal SaldoPendiente, IReadOnlyList<AgendaResumenDto> AgendasVinculadas, IReadOnlyList<EtiquetaResumenDto> Etiquetas);
+public sealed record SaldoPorMonedaDto(string MonedaCodigo, decimal Monto);
+public sealed record ClienteDto(int Id, string NombreCompleto, string TelefonoPaisCodigo, string Telefono, string? Correo, string? Direccion, string? Notas, bool Activo, DateTime FechaCreacion, int TotalEventos, DateTime? UltimoEventoFecha, decimal SaldoPendiente, IReadOnlyList<AgendaResumenDto> AgendasVinculadas, IReadOnlyList<EtiquetaResumenDto> Etiquetas, IReadOnlyList<SaldoPorMonedaDto> SaldosPendientes, bool TieneEventosAsociados);
 public sealed record ClienteEventoResumenDto(int Id, string Titulo, string AgendaNombre, DateTime FechaInicio, DateTime FechaFin, string Estado, decimal MontoTotal, decimal SaldoPendiente, string MonedaCodigo);
 public sealed record ClienteEventosPaginadosDto(int ClienteId, string ClienteNombre, IReadOnlyList<ClienteEventoResumenDto> Items, int Pagina, int TamanoPagina, int TotalItems, int TotalPaginas, bool TieneAnterior, bool TieneSiguiente);
 

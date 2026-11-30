@@ -19,6 +19,10 @@ public sealed class ClientesController(IClienteService clientes) : ControllerBas
         return Ok(await clientes.GetClientesAsync(pagina, tamanoPagina, busqueda, activo, etiquetaId, ct));
     }
 
+    [HttpGet("{id:int}"), RequirePermission("clientes.consultar")]
+    public async Task<ActionResult<ClienteDto>> GetById(int id, CancellationToken ct) =>
+        Ok(await clientes.GetByIdAsync(id, ct));
+
     [HttpPost, RequirePermission("clientes.gestionar")]
     public async Task<ActionResult<ClienteDto>> CreateCliente(CrearClienteRequest request, CancellationToken ct) =>
         Created("/api/clientes", await clientes.CreateClienteAsync(request, ct));
