@@ -6,10 +6,10 @@ public sealed record EventoResumenDto(
     int Id, int AgendaId, string Titulo, string Estado, bool EsEventoEspecial,
     DateTime InicioLocal, DateTime FinLocal, bool TieneDecoracion,
     DateTime? DecoracionInicioLocal, DateTime FinEfectivoLocal, DateTime OcupacionFinUtc, decimal HorasExtra,
-    string MonedaCodigo, decimal MontoTotal, decimal MontoPagado, decimal SaldoPendiente, string? Notas, string ClienteNombre);
+    string MonedaCodigo, decimal MontoTotal, decimal MontoPagado, decimal SaldoPendiente, string? Notas, string? ClienteNombre);
 
 public sealed record EventoDetalleDto(
-    int Id, int AgendaId, int ClienteId, string ClienteNombre, string? ClienteTelefono,
+    int Id, int AgendaId, int? ClienteId, string? ClienteNombre, string? ClienteTelefono,
     string Titulo, string Estado, bool EsEventoEspecial, string ZonaHorariaIana,
     DateTime InicioLocal, DateTime FinLocal, DateTime FinEfectivoLocal, DateTime FechaInicioUtc, DateTime FechaFinUtc,
     bool TieneDecoracion, DateTime? DecoracionInicioLocal, DateTime? DecoracionInicioUtc,
@@ -22,7 +22,7 @@ public sealed record EventoDetalleDto(
 
 public abstract class EventoEditableRequest
 {
-    [Range(1, int.MaxValue)] public int ClienteId { get; init; }
+    public int? ClienteId { get; init; }
     [Required, StringLength(200, MinimumLength = 1)] public string Titulo { get; init; } = "";
     public bool EsEventoEspecial { get; init; }
     public DateTime InicioLocal { get; init; }
@@ -31,7 +31,7 @@ public abstract class EventoEditableRequest
     public DateTime? DecoracionInicioLocal { get; init; }
     [RegularExpression("^(Antes|Despues)$")] public string? DesambiguacionDst { get; init; }
     [Range(typeof(decimal), "0", "9999999999.99")] public decimal CostoBase { get; init; }
-    [Range(typeof(decimal), "0", "999.99")] public decimal HorasExtra { get; init; }
+    [Range(0, 999)] public int HorasExtra { get; init; }
     [Range(typeof(decimal), "0", "9999999999.99")] public decimal CostoHoraExtra { get; init; }
     [Range(typeof(decimal), "0", "9999999999.99")] public decimal AnticipoMonto { get; init; }
     [StringLength(3, MinimumLength = 3)] public string? AnticipoMonedaCodigo { get; init; }

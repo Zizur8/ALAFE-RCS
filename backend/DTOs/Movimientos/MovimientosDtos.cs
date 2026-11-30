@@ -9,7 +9,7 @@ public sealed record MovimientoDto(
     string? MotivoAnulacion, string RowVersion);
 
 public sealed record EventoMovimientosResponseDto(
-    int EventoId, string Titulo, string ClienteNombre, string Estado, string MonedaCodigo,
+    int EventoId, string Titulo, string? ClienteNombre, string Estado, string MonedaCodigo,
     string ZonaHorariaIana, decimal MontoTotal, decimal MontoPagado, decimal SaldoPendiente,
     decimal HorasExtra, decimal CostoHoraExtra, string EventoRowVersion,
     bool ExigirAnticipoParaConfirmar, IReadOnlyList<MovimientoDto> Movimientos);

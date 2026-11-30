@@ -199,7 +199,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         await EnsureAgendaCapacityAsync(ownerId, cancellationToken);
         var normalized = await ValidateAgendaRequestAsync(request, cancellationToken);
-        if (await db.Agendas.ForOwner(ownerId).AnyAsync(a => a.Nombre.ToLower() == normalized.Nombre.ToLower(), cancellationToken))
+        if (await db.Agendas.ForOwner(ownerId).AnyAsync(a => a.Nombre == normalized.Nombre, cancellationToken))
             throw new ConflictException("Ya existe una agenda con ese nombre en este espacio de trabajo.");
         var now = DateTime.UtcNow;
         var agenda = new Agenda
@@ -235,7 +235,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
             ?? throw new KeyNotFoundException("La agenda no existe en este espacio de trabajo.");
         var oldNote = agenda.NotaGeneral;
         var normalized = await ValidateAgendaRequestAsync(request, cancellationToken);
-        if (await db.Agendas.ForOwner(ownerId).AnyAsync(a => a.Id != agendaId && a.Nombre.ToLower() == normalized.Nombre.ToLower(), cancellationToken))
+        if (await db.Agendas.ForOwner(ownerId).AnyAsync(a => a.Id != agendaId && a.Nombre == normalized.Nombre, cancellationToken))
             throw new ConflictException("Ya existe una agenda con ese nombre en este espacio de trabajo.");
 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);

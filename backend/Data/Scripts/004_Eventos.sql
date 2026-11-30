@@ -9,7 +9,7 @@ IF OBJECT_ID(N'dbo.Eventos',N'U') IS NULL
 BEGIN
  CREATE TABLE dbo.Eventos(
   Id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_Eventos PRIMARY KEY,
-  PropietarioId INT NOT NULL, AgendaId INT NOT NULL, ClienteId INT NOT NULL,
+  PropietarioId INT NOT NULL, AgendaId INT NOT NULL, ClienteId INT NULL,
   Titulo NVARCHAR(200) NOT NULL,
   Estado NVARCHAR(20) NOT NULL CONSTRAINT DF_Eventos_Estado DEFAULT(N'Pendiente'),
   EsEventoEspecial BIT NOT NULL CONSTRAINT DF_Eventos_Especial DEFAULT(0),

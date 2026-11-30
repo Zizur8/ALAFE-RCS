@@ -18,7 +18,7 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
     public async Task<AuthSessionResult> RegisterOwnerAsync(RegisterOwnerRequest request, string? ip, string? userAgent, CancellationToken ct = default)
     {
         var correo = request.Correo.Trim().ToLowerInvariant();
-        if (await db.Usuarios.AnyAsync(u => u.Correo.ToLower() == correo, ct)) throw new ConflictException("Ya existe una cuenta con ese correo.");
+        if (await db.Usuarios.AnyAsync(u => u.Correo == correo, ct)) throw new ConflictException("Ya existe una cuenta con ese correo.");
 
         var plan = await db.Planes.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.PlanId, ct)
             ?? throw new KeyNotFoundException("El plan solicitado no existe.");
@@ -42,7 +42,7 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
         if (!monedaValida) throw new ArgumentException("La moneda seleccionada no está habilitada para agendas.");
 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        if (await db.Usuarios.AnyAsync(u => u.Correo.ToLower() == correo, ct)) throw new ConflictException("Ya existe una cuenta con ese correo.");
+        if (await db.Usuarios.AnyAsync(u => u.Correo == correo, ct)) throw new ConflictException("Ya existe una cuenta con ese correo.");
         var now = DateTime.UtcNow;
         var owner = new Propietario { PlanId = plan.Id, NombreEspacioTrabajo = request.NombreEspacioTrabajo.Trim(), CorreoTitular = correo,
             PaisCodigo = paisCodigo, TelefonoPaisCodigo = telefonoPaisCodigo, TelefonoContacto = telefono, EstadoSuscripcion = "Activa",
@@ -89,7 +89,7 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
     public async Task<AuthSessionResult> LoginAsync(LoginRequest request, string? ip, string? userAgent, CancellationToken ct = default)
     {
         var correo = request.Correo.Trim().ToLowerInvariant();
-        var user = await db.Usuarios.Include(u => u.Propietario).Include(u => u.Rol).SingleOrDefaultAsync(u => u.Correo.ToLower() == correo, ct);
+        var user = await db.Usuarios.Include(u => u.Propietario).Include(u => u.Rol).SingleOrDefaultAsync(u => u.Correo == correo, ct);
         var valid = user is not null && passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) != PasswordVerificationResult.Failed;
         if (user is null || !valid || !SessionEligibility.IsEligible(user))
             throw new UnauthorizedAccessException("Correo o contraseña incorrectos.");
@@ -182,7 +182,7 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
         if (user.Propietario is null || user.Rol is null || user.Propietario.Plan is null) throw new KeyNotFoundException("No se encontró el espacio de trabajo asociado.");
         var permissions = await db.Roles.AsNoTracking().Where(r => r.Id == user.RolId && r.PropietarioId == user.PropietarioId && r.Activo)
             .SelectMany(r => r.RolPermisos).Select(rp => rp.Permiso!.Clave).Distinct().OrderBy(x => x).ToListAsync(ct);
-        var agendas = await agendaAccess.QueryAccessibleAgendas(usuarioId).OrderBy(a => a.Nombre)
+        var agendas = await agendaAccess.QueryAccessibleAgendas(usuarioId).AsNoTracking().OrderBy(a => a.Nombre)
             .Select(a => new MeAgendaResponse(a.Id, a.Nombre, a.MonedaCodigo, a.ZonaHoraria, a.NombreEventoDefault)).ToListAsync(ct);
         var owner = user.Propietario;
         var plan = owner.Plan;

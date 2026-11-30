@@ -1,4 +1,5 @@
 using System.Data;
+using Alafe.Api.Common;
 using Alafe.Api.Data;
 using Alafe.Api.Data.Extensions;
 using Alafe.Api.DTOs.Clientes;
@@ -9,7 +10,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Alafe.Api.Services;
 
-public sealed class ClienteService(AlafeDbContext db, ICurrentUserService currentUser) : IClienteService
+public sealed class ClienteService(AlafeDbContext db, ICurrentUserService currentUser,
+    IAgendaAccessService agendaAccess) : IClienteService
 {
     private static readonly HashSet<string> Tonos = new(StringComparer.OrdinalIgnoreCase) { "accent", "success", "warning", "danger", "info", "neutral" };
     private int OwnerId => currentUser.PropietarioId ?? throw new UnauthorizedAccessException("La sesión no contiene un propietario válido.");
@@ -40,9 +42,9 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
     {
         var ownerId = OwnerId;
         var country = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
-        await EnsurePhoneCountryAsync(country, ct);
+        await db.EnsurePhoneCountryAsync(country, ct);
         var tagIds = await ValidateTagsAsync(ownerId, request.EtiquetaIds, ct);
-        var cliente = new Cliente { PropietarioId = ownerId, NombreCompleto = request.NombreCompleto.Trim(), TelefonoPaisCodigo = country, Telefono = request.Telefono.Trim(), Correo = NormalizeOptional(request.Correo), Direccion = NormalizeOptional(request.Direccion), Notas = NormalizeOptional(request.Notas), Activo = true, FechaCreacion = DateTime.UtcNow };
+        var cliente = new Cliente { PropietarioId = ownerId, NombreCompleto = request.NombreCompleto.Trim(), TelefonoPaisCodigo = country, Telefono = request.Telefono.Trim(), Correo = request.Correo.NormalizeOptional(), Direccion = request.Direccion.NormalizeOptional(), Notas = request.Notas.NormalizeOptional(), Activo = true, FechaCreacion = DateTime.UtcNow };
         cliente.ClienteEtiquetas = tagIds.Select(id => new ClienteEtiqueta { Cliente = cliente, EtiquetaId = id }).ToList();
         db.Clientes.Add(cliente);
         await db.SaveChangesAsync(ct);
@@ -54,11 +56,11 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
         var ownerId = OwnerId;
         var cliente = await db.Clientes.ForOwner(ownerId).SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw new KeyNotFoundException("El cliente no existe en este espacio de trabajo.");
         var country = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
-        await EnsurePhoneCountryAsync(country, ct);
+        await db.EnsurePhoneCountryAsync(country, ct);
         var tagIds = await ValidateTagsAsync(ownerId, request.EtiquetaIds, ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         cliente.NombreCompleto = request.NombreCompleto.Trim(); cliente.TelefonoPaisCodigo = country; cliente.Telefono = request.Telefono.Trim();
-        cliente.Correo = NormalizeOptional(request.Correo); cliente.Direccion = NormalizeOptional(request.Direccion); cliente.Notas = NormalizeOptional(request.Notas);
+        cliente.Correo = request.Correo.NormalizeOptional(); cliente.Direccion = request.Direccion.NormalizeOptional(); cliente.Notas = request.Notas.NormalizeOptional();
         cliente.Activo = request.Activo; cliente.FechaActualizacion = DateTime.UtcNow;
         if (request.EtiquetaIds is not null)
         {
@@ -100,7 +102,9 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
         var ownerId = OwnerId;
         var cliente = await db.Clientes.AsNoTracking().ForOwner(ownerId).Where(c => c.Id == id).Select(c => new { c.Id, c.NombreCompleto }).SingleOrDefaultAsync(ct)
             ?? throw new KeyNotFoundException("El cliente no existe en este espacio de trabajo.");
-        var eventos = db.Eventos.AsNoTracking().ForOwner(ownerId).Where(e => e.ClienteId == id);
+        var accessibleAgendaIds = agendaAccess.QueryAccessibleAgendas().Select(a => a.Id);
+        var eventos = db.Eventos.AsNoTracking().ForOwner(ownerId)
+            .Where(e => e.ClienteId == id && accessibleAgendaIds.Contains(e.AgendaId));
         var totalItems = await eventos.CountAsync(ct);
         var totalPaginas = totalItems == 0 ? 0 : (int)Math.Ceiling(totalItems / (double)tamanoPagina);
         pagina = totalPaginas == 0 ? 1 : Math.Min(pagina, totalPaginas);
@@ -124,7 +128,7 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
         var ownerId = OwnerId; var name = request.Nombre.Trim(); var tone = NormalizeTone(request.Tono);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (await db.EtiquetasCliente.ForOwner(ownerId).AnyAsync(e => e.Nombre == name, ct)) throw new ConflictException("Ya existe una etiqueta con ese nombre.");
-        var entity = new EtiquetaCliente { PropietarioId = ownerId, Nombre = name, Descripcion = NormalizeOptional(request.Descripcion), Tono = tone, Activo = true, FechaCreacion = DateTime.UtcNow };
+        var entity = new EtiquetaCliente { PropietarioId = ownerId, Nombre = name, Descripcion = request.Descripcion.NormalizeOptional(), Tono = tone, Activo = true, FechaCreacion = DateTime.UtcNow };
         db.EtiquetasCliente.Add(entity); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return new EtiquetaClienteDto(entity.Id, entity.Nombre, entity.Descripcion, entity.Tono, entity.Activo, 0);
     }
@@ -135,7 +139,7 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
         var name = request.Nombre.Trim(); var tone = NormalizeTone(request.Tono);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (await db.EtiquetasCliente.ForOwner(ownerId).AnyAsync(e => e.Id != id && e.Nombre == name, ct)) throw new ConflictException("Ya existe una etiqueta con ese nombre.");
-        entity.Nombre = name; entity.Descripcion = NormalizeOptional(request.Descripcion); entity.Tono = tone; entity.Activo = request.Activo;
+        entity.Nombre = name; entity.Descripcion = request.Descripcion.NormalizeOptional(); entity.Tono = tone; entity.Activo = request.Activo;
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         var total = await db.ClienteEtiquetas.CountAsync(ce => ce.EtiquetaId == id && ce.Cliente != null && ce.Cliente.PropietarioId == ownerId, ct);
         return new EtiquetaClienteDto(entity.Id, entity.Nombre, entity.Descripcion, entity.Tono, entity.Activo, total);
@@ -159,11 +163,6 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
     }
 
     private static ClienteDto ToDto(Cliente c, IReadOnlyList<EtiquetaResumenDto> tags) => new(c.Id, c.NombreCompleto, c.TelefonoPaisCodigo, c.Telefono, c.Correo, c.Direccion, c.Notas, c.Activo, c.FechaCreacion, 0, null, 0m, Array.Empty<AgendaResumenDto>(), tags);
-    private async Task EnsurePhoneCountryAsync(string code, CancellationToken ct)
-    {
-        var country = await db.Paises.AsNoTracking().SingleOrDefaultAsync(p => p.Codigo == code, ct) ?? throw new ArgumentException("El país del teléfono no existe.");
-        if (!country.Activo) throw new ArgumentException("El país del teléfono no está activo.");
-    }
     private async Task<List<int>> ValidateTagsAsync(int ownerId, IReadOnlyCollection<int>? ids, CancellationToken ct)
     {
         var distinct = (ids ?? Array.Empty<int>()).Distinct().ToList();
@@ -178,5 +177,4 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
         if (!Tonos.Contains(normalized)) throw new ArgumentException("El tono debe ser accent, success, warning, danger, info o neutral.");
         return normalized;
     }
-    private static string? NormalizeOptional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
