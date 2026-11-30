@@ -1,86 +1,167 @@
-const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api'
+const API_URL = (import.meta.env.VITE_API_BASE_URL ?? import.meta.env.VITE_API_URL
+  ?? `http://${window.location.hostname}:5000`).replace(/\/$/, '')
+const REFRESH_PATH = '/api/auth/refresh'
 
-const TOKEN_STORAGE_KEY = 'alafe_token'
+let accessToken: string | null = null
+let refreshInFlight: Promise<string | null> | null = null
+let authFailureHandler: (() => void) | null = null
 
-/** Devuelve el JWT almacenado en localStorage, o null si no existe. */
-export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY)
+export function getAccessToken(): string | null {
+  return accessToken
 }
 
-/** Guarda el JWT tras un login exitoso. */
-export function storeToken(token: string): void {
-  localStorage.setItem(TOKEN_STORAGE_KEY, token)
+export function setAccessToken(token: string): void {
+  accessToken = token
 }
 
-/** Elimina el JWT (logout). */
-export function removeToken(): void {
-  localStorage.removeItem(TOKEN_STORAGE_KEY)
+export function clearAccessToken(): void {
+  accessToken = null
 }
 
-/** Error uniforme devuelto por la API (JSON con { statusCode, message }). */
+export function setAuthFailureHandler(handler: (() => void) | null): void {
+  authFailureHandler = handler
+}
+
 export class ApiError extends Error {
   readonly statusCode: number
+  readonly code?: string
+  readonly traceId?: string
+  readonly errors?: Record<string, string[]>
+  readonly meta?: unknown
 
-  constructor(message: string, statusCode: number) {
+  constructor(message: string, statusCode: number, details: {
+    code?: string
+    traceId?: string
+    errors?: Record<string, string[]>
+    meta?: unknown
+  } = {}) {
     super(message)
     this.name = 'ApiError'
     this.statusCode = statusCode
+    this.code = details.code
+    this.traceId = details.traceId
+    this.errors = details.errors
+    this.meta = details.meta
   }
+}
+
+export interface AccessTokenResponse {
+  accessToken: string
+  accessTokenExpiraEn: string
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, 'headers'> {
   headers?: Record<string, string>
 }
 
-/**
- * Cliente HTTP centralizado.
- * - Lee la base URL desde `import.meta.env.VITE_API_URL`.
- * - Inyecta `Authorization: Bearer <token>` si existe token en localStorage.
- */
-export async function apiClient<T>(
-  endpoint: string,
-  options: ApiRequestOptions = {},
-): Promise<T> {
-  const { headers = {}, ...rest } = options
-  const token = getStoredToken()
+async function parseError(response: Response): Promise<ApiError> {
+  let message = `Error ${response.status}`
+  let code: string | undefined
+  let traceId: string | undefined
+  let errors: Record<string, string[]> | undefined
+  let meta: unknown
+  try {
+    const body: unknown = await response.json()
+    if (body && typeof body === 'object') {
+      const record = body as Record<string, unknown>
+      if (typeof record.code === 'string') code = record.code
+      if (typeof record.traceId === 'string') traceId = record.traceId
+      if ('meta' in record) meta = record.meta
 
-  const requestHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...headers,
-  }
-
-  if (token) {
-    requestHeaders.Authorization = `Bearer ${token}`
-  }
-
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    ...rest,
-    headers: requestHeaders,
-  })
-
-  if (!response.ok) {
-    let message = `Error ${response.status}`
-    try {
-      const body = await response.json()
-      if (body && typeof body.message === 'string') {
-        message = body.message
+      if (record.errors && typeof record.errors === 'object' && !Array.isArray(record.errors)) {
+        errors = Object.fromEntries(Object.entries(record.errors as Record<string, unknown>)
+          .map(([field, value]) => [field, (Array.isArray(value) ? value : [value])
+            .filter((item): item is string => typeof item === 'string')])
+          .filter(([, messages]) => messages.length > 0))
       }
-    } catch {
-      // Respuesta sin cuerpo JSON: se conserva el mensaje genérico.
+
+      const firstValidationMessage = errors ? Object.values(errors).flat()[0] : undefined
+      const candidates = [firstValidationMessage, record.detail, record.message, record.title]
+      message = candidates.find((value): value is string => typeof value === 'string' && value.trim().length > 0) ?? message
     }
-    throw new ApiError(message, response.status)
+  } catch {
+    // Keep the HTTP status message when the response has no JSON body.
   }
-
-  if (response.status === 204) {
-    return undefined as T
-  }
-
-  return (await response.json()) as T
+  return new ApiError(message, response.status, { code, traceId, errors, meta })
 }
 
-/** Atajos verbales sobre el cliente base. */
+function isAuthEndpoint(endpoint: string): boolean {
+  return ['/api/auth/login', REFRESH_PATH, '/api/auth/logout'].some((path) => endpoint.split('?')[0].endsWith(path))
+}
+
+export function refreshAccessToken(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight
+
+  refreshInFlight = (async () => {
+    let response: Response
+    try {
+      response = await fetch(`${API_URL}${REFRESH_PATH}`, {
+        method: 'POST',
+        credentials: 'include',
+      })
+    } catch (error) {
+      if (error instanceof TypeError) {
+        throw new ApiError('No fue posible conectar con el servidor. Verifica tu conexión e inténtalo de nuevo.', 0, {
+          code: 'NETWORK_ERROR',
+        })
+      }
+      throw error
+    }
+    if (!response.ok) {
+      if (response.status === 401) {
+        clearAccessToken()
+        authFailureHandler?.()
+        return null
+      }
+      throw await parseError(response)
+    }
+
+    const result = await response.json() as AccessTokenResponse
+    setAccessToken(result.accessToken)
+    return result.accessToken
+  })().finally(() => {
+    refreshInFlight = null
+  })
+  return refreshInFlight
+}
+
+async function send<T>(endpoint: string, options: ApiRequestOptions, token: string | null): Promise<T> {
+  const { headers = {}, ...rest } = options
+  const requestHeaders: Record<string, string> = { ...headers }
+  if (rest.body !== undefined && !requestHeaders['Content-Type']) {
+    requestHeaders['Content-Type'] = 'application/json'
+  }
+  if (token) requestHeaders.Authorization = `Bearer ${token}`
+
+  return fetch(`${API_URL}${endpoint}`, {
+    ...rest,
+    credentials: 'include',
+    headers: requestHeaders,
+  }).then(async (response) => {
+    if (!response.ok) throw await parseError(response)
+    if (response.status === 204) return undefined as T
+    return await response.json() as T
+  })
+}
+
+export async function apiClient<T>(endpoint: string, options: ApiRequestOptions = {}): Promise<T> {
+  const requestToken = getAccessToken()
+  try {
+    return await send<T>(endpoint, options, requestToken)
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.statusCode !== 401 || isAuthEndpoint(endpoint)) throw error
+
+    const latestToken = getAccessToken()
+    if (latestToken && latestToken !== requestToken) return send<T>(endpoint, options, latestToken)
+
+    const refreshedToken = await refreshAccessToken()
+    if (!refreshedToken) throw error
+    return send<T>(endpoint, options, refreshedToken)
+  }
+}
+
 export const api = {
-  get: <T>(endpoint: string) => apiClient<T>(endpoint, { method: 'GET' }),
+  get: <T>(endpoint: string, options: ApiRequestOptions = {}) => apiClient<T>(endpoint, { ...options, method: 'GET' }),
   post: <T>(endpoint: string, body?: unknown) =>
     apiClient<T>(endpoint, { method: 'POST', body: body !== undefined ? JSON.stringify(body) : undefined }),
   put: <T>(endpoint: string, body?: unknown) =>

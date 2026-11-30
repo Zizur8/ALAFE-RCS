@@ -1,64 +1,173 @@
-import { useState, type FormEvent } from 'react'
-import type { DemoEvent, EventAction } from './types'
+import { useEffect, useState } from 'react'
+import { useAuth } from '../../context/AuthContext'
+import {
+  cancelarEvento,
+  confirmarEvento,
+  deleteEvento,
+  getEventoById,
+  reactivarEvento,
+} from '../../features/eventos/eventosService'
+import type { EventoDetalle } from '../../features/eventos/types'
+import { getEventoErrorMessage } from '../../features/eventos/useEventosAgenda'
+import type { EventAction } from './types'
 
-interface EventActionDialogProps {
+export default function EventActionDialog({
+  action,
+  eventId,
+  onClose,
+  onChanged,
+}: {
   action: EventAction
-  event: DemoEvent
+  eventId: number
   onClose: () => void
-}
+  onChanged: () => void
+}) {
+  const { hasPermission } = useAuth()
+  const [currentAction, setCurrentAction] = useState<EventAction>(action)
+  const [event, setEvent] = useState<EventoDetalle | null>(null)
+  const [reason, setReason] = useState('')
+  const [destination, setDestination] = useState<'Pendiente' | 'Confirmado'>('Pendiente')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const canEdit = hasPermission('eventos.editar')
+  const canDelete = hasPermission('eventos.eliminar')
 
-const ACTION_TITLES: Record<EventAction, string> = {
-  movements: 'Movimientos del evento',
-  refund: 'Registrar devolución',
-  traceability: 'Trazabilidad del evento',
-  delete: 'Eliminar evento',
-}
+  const refresh = async () => setEvent(await getEventoById(eventId))
 
-function money(amount: number): string {
-  return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 }).format(amount)
-}
+  useEffect(() => {
+    let live = true
+    getEventoById(eventId)
+      .then((loaded) => {
+        if (live) setEvent(loaded)
+      })
+      .catch((e) => {
+        if (live) setError(getEventoErrorMessage(e).message)
+      })
+    return () => {
+      live = false
+    }
+  }, [eventId])
 
-export default function EventActionDialog({ action, event, onClose }: EventActionDialogProps) {
-  const [notice, setNotice] = useState('')
-  const hasMovements = event.advance > 0
-  const handleSubmit = (submitEvent: FormEvent<HTMLFormElement>) => {
-    submitEvent.preventDefault()
-    setNotice('Revisión completada. No se registró ningún movimiento.')
+  const run = async () => {
+    if (!event) return
+    setBusy(true)
+    setError('')
+    try {
+      const current = await getEventoById(eventId)
+      setEvent(current)
+      if (currentAction === 'confirm') {
+        await confirmarEvento(eventId, { rowVersion: current.rowVersion })
+      } else if (currentAction === 'cancel') {
+        await cancelarEvento(eventId, {
+          rowVersion: current.rowVersion,
+          motivoCancelacion: reason || null,
+        })
+      } else if (currentAction === 'reactivate') {
+        await reactivarEvento(eventId, {
+          rowVersion: current.rowVersion,
+          estadoDestino: destination,
+        })
+      } else {
+        await deleteEvento(eventId)
+      }
+      onChanged()
+      onClose()
+    } catch (e) {
+      const parsed = getEventoErrorMessage(e)
+      setError(parsed.message)
+      if (currentAction === 'delete' && parsed.code === 'EVENTO_CON_PAGOS') {
+        setCurrentAction('cancel')
+        setError('Este evento tiene pagos. Puedes cancelarlo desde aquí.')
+        await refresh().catch(() => undefined)
+      } else if (currentAction === 'reactivate' || currentAction === 'delete') {
+        await refresh().catch(() => undefined)
+      }
+    } finally {
+      setBusy(false)
+    }
   }
-  const total = event.baseCost + event.extraHourCost * (event.extraHours.startsWith('2') ? 2 : 0)
-  const dateLabel = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${event.startDate}T12:00:00`))
+
+  const title = {
+    confirm: 'Confirmar evento',
+    cancel: 'Cancelar evento',
+    reactivate: 'Reactivar evento',
+    delete: 'Eliminar evento',
+  }[currentAction]
+  const description = {
+    confirm: 'Confirma esta reserva para marcarla como confirmada.',
+    cancel: 'El evento dejará de estar activo en la agenda.',
+    reactivate: 'Elige el estado con el que volverá a la agenda.',
+    delete: 'Esta acción eliminará el evento permanentemente.',
+  }[currentAction]
+  const allowed = currentAction === 'delete' ? canDelete : canEdit
 
   return (
     <div className="agenda-modal-backdrop">
-      <section className="event-dialog event-action-dialog" role="dialog" aria-modal="true" aria-labelledby="event-action-title">
-        <div className="event-dialog__top"><div><span className="section-kicker">{event.title.toLocaleUpperCase('es-MX')}</span><h2 id="event-action-title">{ACTION_TITLES[action]}</h2></div><button type="button" className="dialog-close" aria-label="Cerrar ventana" onClick={onClose}>×</button></div>
+      <section
+        className="event-dialog event-action-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="event-action-title"
+      >
+        <div className="event-dialog__top">
+          <div>
+            <span className="section-kicker">{event?.titulo ?? 'Evento'}</span>
+            <h2 id="event-action-title">{title}</h2>
+          </div>
+          <button type="button" className="dialog-close" aria-label="Cerrar" onClick={onClose}>
+            ×
+          </button>
+        </div>
 
-        {action === 'movements' && <div className="movement-view">
-          <p className="event-dialog__date">Movimientos en MXN.</p>
-          <div className="movement-summary"><div><span>Costo total</span><strong>{money(total)}</strong></div><div><span>{event.balance > 0 ? 'Saldo pendiente' : 'Liquidado'}</span><strong>{event.balance > 0 ? money(event.balance) : 'Sí'}</strong></div></div>
-          <div className="movement-list"><div className="movement-list__head"><span>Tipo y fecha</span><span>Monto</span></div><div className="movement-row"><span><i className="movement-row__dot" /><span><strong>Anticipo</strong><small>{dateLabel} · Efectivo</small></span></span><strong>{money(event.advance)}</strong></div></div>
-        </div>}
+        {event && <p className="event-action-description">{description}</p>}
+        {event && <p className="event-action-client">Cliente · {event.clienteNombre ?? 'Sin cliente'}</p>}
+        {!event && <p>Cargando evento…</p>}
+        {event && currentAction === 'confirm' && event.estado !== 'Pendiente' && (
+          <p>Solo se pueden confirmar eventos pendientes.</p>
+        )}
+        {event && currentAction === 'cancel' && (
+          <label className="event-action-field">
+            Motivo de cancelación <span>(opcional)</span>
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} />
+          </label>
+        )}
+        {event && currentAction === 'reactivate' && (
+          <label className="event-action-field">
+            Estado destino
+            <select
+              value={destination}
+              onChange={(e) => setDestination(e.target.value as typeof destination)}
+            >
+              <option value="Pendiente">Pendiente</option>
+              <option value="Confirmado">Confirmado</option>
+            </select>
+          </label>
+        )}
+        {currentAction === 'delete' && (
+          <p>¿Eliminar este evento? La acción no se puede deshacer.</p>
+        )}
 
-        {action === 'refund' && <form className="action-form" onSubmit={handleSubmit}>
-          <p className="event-dialog__date">La devolución requiere revisión antes de registrarse.</p>
-          <label>Monto a devolver<span className="money-input"><i>$</i><input type="number" min="0.01" max={total} step="0.01" placeholder="0.00" required /></span></label>
-          <label>Motivo<textarea rows={3} placeholder="Describe el motivo de la devolución" required /></label>
-          {notice && <p className="dialog-notice" role="status">{notice}</p>}
-          <div className="event-dialog__actions"><button type="button" className="cancel-button" onClick={onClose}>Cerrar</button><button type="submit" className="new-event-button">Revisar devolución</button></div>
-        </form>}
+        {error && (
+          <div role="alert">
+            <p>{error}</p>
+          </div>
+        )}
 
-        {action === 'traceability' && <div className="traceability-view">
-          <p className="event-dialog__date">Registro de actividad.</p>
-          <ol className="trace-list"><li><span className="trace-list__dot" /><div><strong>Evento creado</strong><small>Víctor Hernández · {dateLabel}, 11:42 a. m.</small></div></li><li><span className="trace-list__dot trace-list__dot--edit" /><div><strong>Horario actualizado</strong><small>César Vázquez · {dateLabel}, 3:18 p. m.</small></div></li><li><span className="trace-list__dot trace-list__dot--payment" /><div><strong>Anticipo registrado</strong><small>{money(event.advance)} MXN · {dateLabel}, 3:24 p. m.</small></div></li></ol>
-          <div className="event-dialog__actions"><button type="button" className="cancel-button" onClick={onClose}>Cerrar</button></div>
-        </div>}
-
-        {action === 'delete' && <div className="delete-confirmation">
-          <div className="delete-warning-icon" aria-hidden="true">!</div>
-          {hasMovements ? <><p><strong>No se puede eliminar este evento directamente.</strong></p><p className="delete-warning-copy">Tiene movimientos monetarios registrados. De acuerdo con las reglas del negocio, primero se requiere procesar una devolución o cancelación autorizada.</p></> : <p>¿Quieres eliminar <strong>{event.title}</strong> de la agenda?</p>}
-          <div className="event-dialog__actions"><button type="button" className="cancel-button" onClick={onClose}>Cerrar</button>{!hasMovements && <button type="button" className="delete-button" onClick={() => setNotice('El evento no se eliminó de la agenda.')}>Eliminar</button>}</div>
-          {notice && <p className="dialog-notice" role="status">{notice}</p>}
-        </div>}
+        <div className="event-dialog__actions">
+          <button type="button" className="cancel-button" onClick={onClose}>
+            Cerrar
+          </button>
+          {allowed && (
+            <button
+              type="button"
+              className={`new-event-button${currentAction === 'cancel' || currentAction === 'delete' ? ' event-action-submit--danger' : ''}`}
+              disabled={busy || !event}
+              onClick={() => void run()}
+            >
+              {busy ? 'Procesando…' : title}
+            </button>
+          )}
+        </div>
       </section>
     </div>
   )

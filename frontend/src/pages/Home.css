@@ -65,6 +65,8 @@
 .home-agenda-link { width: fit-content; margin: 23px auto 0; display: flex; align-items: center; gap: 8px; color: var(--green-deep); font-size: 13px; font-weight: 700; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: color .2s ease, text-decoration-color .2s ease; }
 .home-agenda-link svg { width: 16px; height: 16px; }
 .home-agenda-link:hover { text-decoration-color: currentColor; }
+.home-register-link { display: block; margin: 17px auto 0; color: var(--accent-strong); font-size: 12px; font-weight: 700; text-align: center; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+.home-register-link:hover { text-decoration-color: currentColor; }
 .site-footer { width: min(100%, 1160px); min-height: 57px; margin: auto auto 0; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); color: var(--muted); font-size: 9px; }
 .site-footer a { color: var(--ink); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: color .2s ease, text-decoration-color .2s ease; }
 .site-footer a:hover { color: var(--green-deep); text-decoration-color: currentColor; }
