@@ -14,6 +14,7 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text.Json;
 using System.Text;
 using System.Threading.RateLimiting;
+using System.Net;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,18 +23,35 @@ var builder = WebApplication.CreateBuilder(args);
 // ---------------------------------------------------------------------------
 var configuredOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 var allowedOrigins = configuredOrigins
-    .Concat(builder.Environment.IsDevelopment() ? ["http://localhost:5173"] : [])
+    .Concat(builder.Environment.IsDevelopment() ? ["http://localhost:5173", "http://127.0.0.1:5173"] : [])
     .Distinct(StringComparer.OrdinalIgnoreCase)
     .ToArray();
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AlafeCors", policy => policy
-        .WithOrigins(allowedOrigins)
-        .AllowAnyHeader()
-        .AllowAnyMethod()
-        .AllowCredentials());
+    options.AddPolicy("AlafeCors", policy =>
+    {
+        policy.WithOrigins(allowedOrigins);
+        if (builder.Environment.IsDevelopment())
+        {
+            policy.SetIsOriginAllowed(origin => IsPrivateLanViteOrigin(origin));
+        }
+        policy.AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+    });
 });
+
+static bool IsPrivateLanViteOrigin(string origin)
+{
+    if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || uri.Scheme != "http"
+        || uri.Port != 5173 || !IPAddress.TryParse(uri.Host, out var address)
+        || address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+        return false;
+
+    var bytes = address.GetAddressBytes();
+    return bytes[0] == 192 && bytes[1] == 168
+        || bytes[0] == 10
+        || bytes[0] == 172 && bytes[1] is >= 16 and <= 31;
+}
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -98,6 +116,7 @@ builder.Services.AddScoped<IClienteService, ClienteService>();
 builder.Services.AddScoped<IConfiguracionService, ConfiguracionService>();
 builder.Services.AddSingleton<EventoTimeZoneHelper>();
 builder.Services.AddScoped<IEventoService, EventoService>();
+builder.Services.AddScoped<IMovimientoService, MovimientoService>();
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 

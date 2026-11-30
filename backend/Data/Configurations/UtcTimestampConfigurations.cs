@@ -94,3 +94,13 @@ public sealed class EventoUtcTimestampConfiguration : IEntityTypeConfiguration<E
         builder.Property(e => e.FechaActualizacion).HasConversion<NullableUtcDateTimeConverter>();
     }
 }
+
+public sealed class MovimientoUtcTimestampConfiguration : IEntityTypeConfiguration<Movimiento>
+{
+    public void Configure(EntityTypeBuilder<Movimiento> builder)
+    {
+        builder.Property(e => e.FechaPagoUtc).HasConversion<UtcDateTimeConverter>();
+        builder.Property(e => e.FechaRegistroUtc).HasConversion<UtcDateTimeConverter>();
+        builder.Property(e => e.AnuladoEnUtc).HasConversion<NullableUtcDateTimeConverter>();
+    }
+}

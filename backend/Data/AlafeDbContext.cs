@@ -32,6 +32,7 @@ public class AlafeDbContext : DbContext
     public DbSet<EtiquetaCliente> EtiquetasCliente => Set<EtiquetaCliente>();
     public DbSet<ClienteEtiqueta> ClienteEtiquetas => Set<ClienteEtiqueta>();
     public DbSet<Evento> Eventos => Set<Evento>();
+    public DbSet<Movimiento> Movimientos => Set<Movimiento>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
