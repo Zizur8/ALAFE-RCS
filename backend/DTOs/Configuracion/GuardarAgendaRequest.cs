@@ -14,6 +14,6 @@ public sealed class GuardarAgendaRequest
     [StringLength(20)] public string? TelefonoContacto { get; init; }
     [StringLength(200)] public string? DireccionNegocio { get; init; }
     public bool MostrarNotaGeneral { get; init; }
-    [StringLength(1000)] public string? NotaGeneral { get; init; }
+    [StringLength(500)] public string? NotaGeneral { get; init; }
     public bool Activo { get; init; }
 }

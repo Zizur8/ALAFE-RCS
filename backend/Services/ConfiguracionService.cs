@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using Alafe.Api.Services.Rules;
 using Alafe.Api.Data;
 using Alafe.Api.Data.Extensions;
 using Alafe.Api.DTOs.Configuracion;
@@ -23,8 +24,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         {
             if (!await db.Propietarios.AnyAsync(x => x.Id == ownerId, cancellationToken)) throw new KeyNotFoundException("No se encontró el espacio de trabajo.");
             config = new ConfiguracionPropietario { PropietarioId = ownerId, FechaActualizacion = DateTime.UtcNow };
-            db.ConfiguracionesPropietario.Add(config);
-            await db.SaveChangesAsync(cancellationToken);
+            // Los valores predeterminados se devuelven en memoria; GET no escribe.
         }
         return ToGlobalDto(config);
     }
@@ -34,10 +34,10 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         if (string.IsNullOrWhiteSpace(request.MonedaPredeterminadaCodigo)) throw new ArgumentException("MonedaPredeterminadaCodigo es obligatorio.");
         if (string.IsNullOrWhiteSpace(request.FormatoFecha)) throw new ArgumentException("FormatoFecha es obligatorio.");
         var code = request.MonedaPredeterminadaCodigo.Trim().ToUpperInvariant();
-        if (!await db.Monedas.AnyAsync(x => x.Codigo == code, cancellationToken)) throw new ArgumentException("La moneda indicada no existe.");
+        if (!await db.Monedas.AnyAsync(x => x.Codigo == code && x.Activo && x.HabilitadaEnAgenda, cancellationToken)) throw new ArgumentException("La moneda debe estar activa y habilitada para agendas.");
         if (!DateFormats.Contains(request.FormatoFecha, StringComparer.Ordinal)) throw new ArgumentException("FormatoFecha debe ser 'DD/MM/YYYY', 'MM/DD/YYYY' o 'YYYY-MM-DD'.");
-        if (request.TipoCambioUsdMxn is <= 0 or > 999999.9999m)
-            throw new ArgumentException("TipoCambioUsdMxn debe ser mayor que cero y no superar 999999.9999.");
+        if (request.TipoCambioUsdMxn.HasValue)
+            MoneyRules.ExchangeRate(request.TipoCambioUsdMxn.Value, nameof(request.TipoCambioUsdMxn));
         var config = await db.ConfiguracionesPropietario.SingleOrDefaultAsync(x => x.PropietarioId == OwnerId, cancellationToken);
         if (config is null) config = new ConfiguracionPropietario { PropietarioId = OwnerId };
         config.MonedaPredeterminadaCodigo = code;
@@ -65,7 +65,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         if (note?.Length > 500) throw new ArgumentException("NotaGeneral no puede superar 500 caracteres.");
         var validatedSchedules = ValidateHorarios(request.HorariosPorDia);
         var currency = request.MonedaCodigo.Trim().ToUpperInvariant();
-        if (!await db.Monedas.AnyAsync(x => x.Codigo == currency, cancellationToken)) throw new ArgumentException("La moneda indicada no existe.");
+        if (!await db.Monedas.AnyAsync(x => x.Codigo == currency && x.Activo && x.HabilitadaEnAgenda, cancellationToken)) throw new ArgumentException("La moneda debe estar activa y habilitada para agendas.");
         var zone = request.ZonaHoraria.Trim();
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _)) throw new ArgumentException("La zona horaria indicada no es válida.");
 
@@ -96,6 +96,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
             throw new ArgumentException("NombreEventoDefault es obligatorio.");
         if (defaultEventName.Length > 150)
             throw new ArgumentException("NombreEventoDefault no puede superar 150 caracteres.");
+        if (request.NombreComercial?.Length > 150) throw new ArgumentException("NombreComercial no puede superar 150 caracteres.");
         a.NombreComercial = Clean(request.NombreComercial);
         a.NombreEventoDefault = defaultEventName;
         a.MonedaCodigo = currency;
@@ -324,6 +325,7 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
         TimeSpan HoraApertura, TimeSpan HoraCierre, string? TelefonoPaisCodigo, string? TelefonoContacto)> ValidateAgendaRequestAsync(
         GuardarAgendaRequest request, string fallbackCurrency, CancellationToken ct)
     {
+        if (request.NotaGeneral?.Length > 500) throw new ArgumentException("NotaGeneral no puede superar 500 caracteres.");
         var moneda = (request.MonedaCodigo ?? fallbackCurrency).Trim().ToUpperInvariant();
         if (!await db.Monedas.AnyAsync(m => m.Codigo == moneda && m.Activo && m.HabilitadaEnAgenda, ct))
             throw new ArgumentException("La moneda debe estar activa y habilitada para agendas.");

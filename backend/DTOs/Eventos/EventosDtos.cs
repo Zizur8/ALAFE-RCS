@@ -30,12 +30,12 @@ public abstract class EventoEditableRequest
     public bool TieneDecoracion { get; init; }
     public DateTime? DecoracionInicioLocal { get; init; }
     [RegularExpression("^(Antes|Despues)$")] public string? DesambiguacionDst { get; init; }
-    [Range(typeof(decimal), "0", "9999999999.99")] public decimal CostoBase { get; init; }
+    public decimal CostoBase { get; init; }
     [Range(0, 999)] public int HorasExtra { get; init; }
-    [Range(typeof(decimal), "0", "9999999999.99")] public decimal CostoHoraExtra { get; init; }
-    [Range(typeof(decimal), "0", "9999999999.99")] public decimal AnticipoMonto { get; init; }
+    public decimal CostoHoraExtra { get; init; }
+    public decimal AnticipoMonto { get; init; }
     [StringLength(3, MinimumLength = 3)] public string? AnticipoMonedaCodigo { get; init; }
-    [Range(typeof(decimal), "0.0001", "999999.9999")] public decimal? AnticipoTipoCambio { get; init; }
+    public decimal? AnticipoTipoCambio { get; init; }
     [RegularExpression("^(Pendiente|Confirmado)$")] public string? Estado { get; init; }
     [StringLength(1000)] public string? Notas { get; init; }
 }
@@ -55,5 +55,5 @@ public sealed class UpdateEventoRequest : EventoEditableRequest
 }
 
 public sealed record ConfirmarEventoRequest([Required] string RowVersion);
-public sealed record CancelarEventoRequest(string? MotivoCancelacion, [Required] string RowVersion);
+public sealed record CancelarEventoRequest([StringLength(300)] string? MotivoCancelacion, [Required] string RowVersion);
 public sealed record ReactivarEventoRequest(string? EstadoDestino, [Required] string RowVersion);
