@@ -34,6 +34,11 @@ public sealed class PermissionAuthorizationHandler(AlafeDbContext db, ICurrentUs
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionRequirement requirement)
     {
         if (!currentUser.IsAuthenticated || currentUser.UsuarioId is null || currentUser.PropietarioId is null || currentUser.RolId is null) return;
+        if (currentUser.EsPropietario)
+        {
+            context.Succeed(requirement);
+            return;
+        }
         var granted = await db.Roles.AsNoTracking()
             .Where(r => r.Id == currentUser.RolId && r.PropietarioId == currentUser.PropietarioId && r.Activo)
             .SelectMany(r => r.RolPermisos)

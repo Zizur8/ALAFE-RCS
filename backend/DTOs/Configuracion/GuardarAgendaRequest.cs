@@ -5,7 +5,7 @@ namespace Alafe.Api.DTOs.Configuracion;
 public sealed class GuardarAgendaRequest
 {
     [Required, StringLength(150, MinimumLength = 2)] public string Nombre { get; init; } = "";
-    [Required, StringLength(3, MinimumLength = 3), RegularExpression("^[A-Za-z]{3}$")] public string MonedaCodigo { get; init; } = "";
+    [StringLength(3, MinimumLength = 3), RegularExpression("^[A-Za-z]{3}$")] public string? MonedaCodigo { get; init; }
     [Required, StringLength(64, MinimumLength = 1)] public string ZonaHoraria { get; init; } = "";
     [Required, StringLength(150, MinimumLength = 1)] public string NombreEventoDefault { get; init; } = "";
     public TimeOnly? HoraAperturaDefault { get; init; }

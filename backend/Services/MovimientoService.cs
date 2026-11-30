@@ -89,21 +89,17 @@ public sealed class MovimientoService(
             !await db.Monedas.AnyAsync(m => m.Codigo == monedaCodigo && m.Activo && m.HabilitadaEnMovimiento, ct))
             throw Invalid("La moneda no existe o está inactiva.", "MONEDA_INVALIDA", new { monedaCodigo });
 
+        if (monedaCodigo != evento.MonedaCodigo && request.TipoCambio <= 0)
+            throw Invalid("El tipo de cambio debe ser mayor que cero.", "TIPO_CAMBIO_INVALIDO");
         decimal tipoCambio;
         decimal montoEquivalente;
-        if (monedaCodigo == evento.MonedaCodigo)
+        try
         {
-            tipoCambio = 1.0000m;
-            montoEquivalente = request.MontoOriginal;
+            var conversion = CurrencyConversion.Convertir(request.MontoOriginal, monedaCodigo, evento.MonedaCodigo, request.TipoCambio);
+            tipoCambio = conversion.TipoCambio;
+            montoEquivalente = conversion.MontoEquivalente;
         }
-        else
-        {
-            if (request.TipoCambio <= 0)
-                throw Invalid("El tipo de cambio debe ser mayor que cero.", "TIPO_CAMBIO_INVALIDO");
-            tipoCambio = request.TipoCambio;
-            try { montoEquivalente = Math.Round(request.MontoOriginal * tipoCambio, 2, MidpointRounding.AwayFromZero); }
-            catch (OverflowException) { throw Invalid("El monto convertido excede el rango permitido.", "MONTO_INVALIDO"); }
-        }
+        catch (OverflowException) { throw Invalid("El monto convertido excede el rango permitido.", "MONTO_INVALIDO"); }
         if (montoEquivalente <= 0)
             throw Invalid("El monto equivalente debe ser mayor que cero.", "MONTO_INVALIDO");
 
