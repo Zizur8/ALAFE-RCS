@@ -28,8 +28,8 @@ const dayTitle = (d: Date, format: Parameters<typeof formatLocalDate>[1]) =>
   `${new Intl.DateTimeFormat('es-MX', { weekday: 'long' }).format(d)} · ${formatLocalDate(`${keyDate(d)}T00:00:00`, format)}`
 
 function AgendaWorkspace() {
-  const { hasPermission } = useAuth()
-  const { activeModule, agendas, selectedAgenda, selectedAgendaId, setSelectedAgendaId, globalConfig } = useWorkspace()
+  const { hasPermission, user } = useAuth()
+  const { activeModule, agendas, selectedAgenda, selectedAgendaId, setSelectedAgendaId, setActiveModule, globalConfig } = useWorkspace()
   const dateFormat = globalConfig?.formatoFecha ?? 'DD/MM/YYYY'
   const weekendFirst = globalConfig?.mostrarFinesDeSemanaPrimero ?? false
   const [today] = useState(() => new Date())
@@ -48,7 +48,7 @@ function AgendaWorkspace() {
   const [action, setAction] = useState<{ action: EventAction; id: number } | null>(null)
   const [paymentsEventId, setPaymentsEventId] = useState<number | null>(null)
 
-  const agendaId = Number(selectedAgenda.id)
+  const agendaId = selectedAgenda ? Number(selectedAgenda.id) : null
   const canView = hasPermission('eventos.consultar')
   const { eventos, loading, error, refetch, applyEvento } = useEventosAgenda(
     canView ? agendaId : null,
@@ -85,6 +85,14 @@ function AgendaWorkspace() {
         <p>Tu rol no tiene el permiso eventos.consultar.</p>
       </section>
     )
+  }
+
+  if (!selectedAgenda || agendaId === null) {
+    return <section className="agenda-empty-state">
+      <h1>No hay agendas disponibles</h1>
+      <p>No tienes agendas asignadas o creadas.</p>
+      {(user?.esPropietario || hasPermission('agendas.administrar')) && <button type="button" onClick={() => setActiveModule('configuracion')}>Ir a Configuración</button>}
+    </section>
   }
 
   const weekStart = weekendFirst ? 6 : 0

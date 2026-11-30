@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { buildLocalDateTime, extractLocalDate, formatCurrency, formatLocalClock, formatLocalDate } from '../../features/eventos/dateUtils'
 import { anularMovimiento, createMovimiento, getEventoMovimientos } from '../../features/movimientos/movimientosService'
 import { getMovimientoErrorMessage, type AnularMovimientoPayload, type ConceptoMovimiento, type CreateMovimientoPayload, type EventoMovimientosResponse, type MetodoPago, type MovimientoDto, type MovimientoError, type TipoMovimiento } from '../../features/movimientos/types'
-import { getMonedas, type MonedaCatalogo } from '../../features/catalogos/catalogosService'
+import { filterMonedasByUse, getMonedas, type MonedaCatalogo } from '../../features/catalogos/catalogosService'
 import { useWorkspace } from '../../context/WorkspaceContext'
 import { calculateEquivalent, exchangeHelpText, exchangeQuote, formatCurrencyAmount, isUsdMxnPair, normalizeDecimalInput } from '../../features/eventos/currencyUtils'
 import './EventPaymentsDialog.css'
@@ -76,6 +76,13 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
   const [annulError, setAnnulError] = useState('')
   const [annulSaving, setAnnulSaving] = useState(false)
 
+  const identity = `${props.open}:${props.eventoId}`
+  const identityRef = useRef(identity)
+  useLayoutEffect(() => { identityRef.current = identity }, [identity])
+  const mountedRef = useRef(false)
+  const mutationRef = useRef(false)
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false } }, [])
+
   useEffect(() => {
     if (!props.open || !props.eventoId) return
     let live = true
@@ -118,7 +125,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
   const rateNumber = amountValue(exchangeRate)
   const equivalent = useMemo(() => calculateEquivalent(amountNumber, currency, summary?.monedaCodigo ?? currency, rateNumber),
     [amountNumber, currency, rateNumber, summary?.monedaCodigo])
-  const currenciesForSelect = currencies.length ? currencies : summary ? [{ codigo: summary.monedaCodigo, nombre: summary.monedaCodigo, simbolo: '$', habilitadaEnAgenda: true }] : []
+  const currenciesForSelect = filterMonedasByUse(currencies, 'movimiento', currency)
   const currencySymbol = currenciesForSelect.find(item => item.codigo === currency)?.simbolo || '$'
   const canPay = Boolean(summary && summary.estado !== 'Cancelado' && summary.saldoPendiente > 0)
   const canRefund = Boolean(summary && summary.montoPagado > 0)
@@ -160,7 +167,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!summary) return
+    if (!summary || mutationRef.current) return
     setError(null)
     if (amountNumber <= 0) { setError({ message: 'Escribe un monto mayor que cero.' }); return }
     if (currency !== summary.monedaCodigo && rateNumber <= 0) { setError({ code: 'TIPO_CAMBIO_INVALIDO', message: 'Indica un tipo de cambio mayor que cero.' }); return }
@@ -178,9 +185,13 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
       fechaPagoAmbiguityPreference: ambiguity || null,
       eventoRowVersion: summary.eventoRowVersion,
     }
+    mutationRef.current = true
+    const currentIdentity = identity
+    const isCurrent = () => mountedRef.current && identityRef.current === currentIdentity
     setSaving(true)
     try {
       const updated = await createMovimiento(props.eventoId, payload)
+      if (!isCurrent()) return
       setSummary(updated)
       setAmount('')
       setReference('')
@@ -190,10 +201,11 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
       setConceptWasChosen(false)
       props.onChanged(updated)
     } catch (reason) {
+      if (!isCurrent()) return
       const parsed = getMovimientoErrorMessage(reason)
       setError(parsed)
       if (parsed.code === 'HORA_LOCAL_AMBIGUA') setAmbiguity('')
-    } finally { setSaving(false) }
+    } finally { mutationRef.current = false; if (isCurrent()) setSaving(false) }
   }
 
   const startAnnul = (movement: MovimientoDto) => {
@@ -203,25 +215,32 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
   }
 
   const confirmAnnul = async (movement: MovimientoDto) => {
+    if (mutationRef.current) return
     const motivo = annulReason.trim()
     if (motivo.length < 1 || motivo.length > 300) { setAnnulError('El motivo debe tener entre 1 y 300 caracteres.'); return }
     const payload: AnularMovimientoPayload = { motivo, rowVersion: movement.rowVersion }
+    mutationRef.current = true
+    const currentIdentity = identity
+    const isCurrent = () => mountedRef.current && identityRef.current === currentIdentity
     setAnnulSaving(true)
     setAnnulError('')
     try {
       const updated = await anularMovimiento(props.eventoId, movement.id, payload)
+      if (!isCurrent()) return
       setSummary(updated)
       setAnnullingId(null)
       props.onChanged(updated)
     } catch (reason) {
+      if (!isCurrent()) return
       const parsed = getMovimientoErrorMessage(reason)
       setAnnulError(parsed.message)
-    } finally { setAnnulSaving(false) }
+    } finally { mutationRef.current = false; if (isCurrent()) setAnnulSaving(false) }
   }
 
   if (!props.open) return null
 
-  return <div className="payments-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) props.onClose() }}>
+  const close = () => { if (!mutationRef.current) props.onClose() }
+  return <div className="payments-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) close() }} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); close() } }}>
     <section className="payments-dialog" role="dialog" aria-modal="true" aria-labelledby="payments-title">
       <header className="payments-header">
         <div className="payments-header__title">
@@ -229,7 +248,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
           <h2 id="payments-title">{summary?.titulo ?? 'Pagos y devoluciones'}</h2>
           {summary && <div className="payments-subtitle"><span>{summary.clienteNombre ?? 'Sin cliente'}</span><span className={`payments-state payments-state--${summary.estado.toLowerCase()}`}>{summary.estado}</span></div>}
         </div>
-        <button type="button" className="payments-close" aria-label="Cerrar" onClick={props.onClose}>×</button>
+        <button type="button" className="payments-close" aria-label="Cerrar" disabled={saving || annulSaving} onClick={close}>×</button>
       </header>
 
       {loading ? <div className="payments-loading" role="status">Cargando movimientos…</div> : error?.code && !summary ? <div className="payments-load-error" role="alert">{error.message}</div> : summary && <>
@@ -299,7 +318,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
 
               <label className="payments-field">Referencia <span className="payments-optional">opcional</span><input maxLength={100} value={reference} onChange={event => setReference(event.target.value)} placeholder={method === 'Transferencia' ? 'Folio SPEI / últimos 4 dígitos' : 'Número de recibo o referencia'} /></label>
               <label className="payments-field">Notas <span className="payments-optional">opcional</span><textarea rows={2} maxLength={300} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Detalle adicional…" /></label>
-              <button type="submit" className={`payments-submit ${operation === 'Devolucion' ? 'payments-submit--refund' : ''}`} disabled={saving || (operation === 'Pago' ? !canPay : !canRefund)}>
+              <button type="submit" className={`payments-submit ${operation === 'Devolucion' ? 'payments-submit--refund' : ''}`} disabled={saving || annulSaving || (operation === 'Pago' ? !canPay : !canRefund)}>
                 {saving ? 'Guardando…' : operation === 'Pago' ? 'Registrar pago' : 'Registrar devolución'}
               </button>
             </form>

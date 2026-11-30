@@ -181,7 +181,7 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
         }).ToListAsync(ct);
         var agendas = await visible.Select(e => new { Id = e.ClienteId!.Value, AgendaId = e.AgendaId, Nombre = e.Agenda!.Nombre }).Distinct().ToListAsync(ct);
         var balances = await visible.Where(e => e.Estado != Evento.Cancelado)
-            .GroupBy(e => new { Id = e.ClienteId!.Value, Moneda = e.Agenda!.MonedaCodigo })
+            .GroupBy(e => new { Id = e.ClienteId!.Value, Moneda = e.MonedaCodigo })
             .Select(g => new { g.Key.Id, g.Key.Moneda, Monto = g.Sum(e => e.MontoTotal > e.MontoPagado ? e.MontoTotal - e.MontoPagado : 0m) })
             .Where(x => x.Monto > 0m).ToListAsync(ct);
         var withEvents = (await owned.Select(e => e.ClienteId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
@@ -196,8 +196,11 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
     private static ClienteDto ToDto(Cliente c, IReadOnlyList<EtiquetaResumenDto> tags, Dictionary<int, ClientActivity> activity)
     {
         var a = activity[c.Id];
+        // Se conserva la suma legada (0 sin saldos y el monto exacto con una moneda).
+        // En multimoneda usar SaldosPendientes: esta suma no convierte monedas.
+        var saldoPendiente = a.Balances.Sum(x => x.Monto);
         return new ClienteDto(c.Id, c.NombreCompleto, c.TelefonoPaisCodigo, c.Telefono, c.Correo, c.Direccion, c.Notas, c.Activo, c.FechaCreacion,
-            a.Total, a.Last, a.Balances.Sum(x => x.Monto), a.Agendas, tags, a.Balances, a.HasEvents);
+            a.Total, a.Last, saldoPendiente, a.Agendas, tags, a.Balances, a.HasEvents);
     }
     private async Task<List<int>> ValidateTagsAsync(int ownerId, IReadOnlyCollection<int>? ids, CancellationToken ct)
     {

@@ -75,7 +75,7 @@ interface WorkspaceContextValue {
   setAgendas: Dispatch<SetStateAction<AgendaProfile[]>>
   selectedAgendaId: string
   setSelectedAgendaId: Dispatch<SetStateAction<string>>
-  selectedAgenda: AgendaProfile
+  selectedAgenda: AgendaProfile | undefined
   globalConfig: ConfiguracionGlobal | null
   globalConfigLoading: boolean
   setGlobalConfig: Dispatch<SetStateAction<ConfiguracionGlobal | null>>
@@ -157,8 +157,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [theme])
 
   const selectedAgenda = useMemo(() => agendas.find((agenda) => agenda.id === selectedAgendaId)
-    ?? agendas[0]
-    ?? toAgendaProfile({ id: 0, nombre: '', monedaCodigo: 'MXN', zonaHoraria: '', nombreEventoDefault: 'Nuevo evento' }),
+    ?? agendas[0],
   [agendas, selectedAgendaId])
 
   const toggleTheme = useCallback(() => {

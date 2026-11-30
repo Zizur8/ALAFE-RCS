@@ -97,8 +97,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         var ownerId = OwnerId;
         var user = await db.Usuarios.ForOwner(ownerId).SingleOrDefaultAsync(u => u.Id == usuarioId, cancellationToken)
             ?? throw new KeyNotFoundException("El usuario no existe en este espacio de trabajo.");
-        if (user.EsPropietario && !currentUser.EsPropietario)
-            throw new ForbiddenException("Solo el titular puede modificar su propia cuenta.");
+        await EnsureCanManageUserAsync(ownerId, user, cancellationToken);
         if (user.EsPropietario && (user.RolId != request.RolId || !request.Activo))
             throw new ForbiddenException("No se puede cambiar el rol ni desactivar al titular del espacio de trabajo.");
         var phone = NormalizePhone(request.Telefono);
@@ -141,8 +140,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         var ownerId = OwnerId;
         var user = await db.Usuarios.ForOwner(ownerId).SingleOrDefaultAsync(u => u.Id == usuarioId, cancellationToken)
             ?? throw new KeyNotFoundException("El usuario no existe en este espacio de trabajo.");
-        if (user.EsPropietario && !currentUser.EsPropietario)
-            throw new ForbiddenException("Solo el titular puede modificar su propia cuenta.");
+        await EnsureCanManageUserAsync(ownerId, user, cancellationToken);
         user.PasswordHash = passwordHasher.HashPassword(user, request.NuevaPassword);
         user.TokenVersion++;
         user.FechaActualizacion = DateTime.UtcNow;
@@ -174,15 +172,36 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
 
         if (currentUser.EsPropietario) return;
 
+        var actorPermissions = await GetActorPermissionsAsync(ownerId, ct);
+        if (rolePermissions.Any(permission => !actorPermissions.Contains(permission)))
+            throw new ForbiddenException("No puedes asignar un rol con permisos que no tienes.");
+    }
+
+    private async Task EnsureCanManageUserAsync(int ownerId, Usuario target, CancellationToken ct)
+    {
+        if (currentUser.EsPropietario) return;
+        if (target.EsPropietario)
+            throw new ForbiddenException("Solo el titular puede modificar su propia cuenta.");
+
+        // Comprobar el rol actual también impide degradar o desactivar cuentas superiores.
+        var actorPermissions = await GetActorPermissionsAsync(ownerId, ct);
+        var targetPermissions = await db.Roles.AsNoTracking().ForOwner(ownerId)
+            .Where(role => role.Id == target.RolId)
+            .SelectMany(role => role.RolPermisos)
+            .Select(permission => permission.Permiso!.Clave).ToListAsync(ct);
+        if (targetPermissions.Any(permission => !actorPermissions.Contains(permission)))
+            throw new ForbiddenException("No puedes administrar un usuario con permisos que no tienes.");
+    }
+
+    private async Task<HashSet<string>> GetActorPermissionsAsync(int ownerId, CancellationToken ct)
+    {
         var actorRoleId = currentUser.RolId
             ?? throw new UnauthorizedAccessException("La sesión no contiene un rol válido.");
-        var actorPermissions = await db.Roles.AsNoTracking().ForOwner(ownerId)
+        return await db.Roles.AsNoTracking().ForOwner(ownerId)
             .Where(role => role.Id == actorRoleId && role.Activo)
             .SelectMany(role => role.RolPermisos)
             .Select(permission => permission.Permiso!.Clave)
             .ToHashSetAsync(ct);
-        if (rolePermissions.Any(permission => !actorPermissions.Contains(permission)))
-            throw new ForbiddenException("No puedes asignar un rol con permisos que no tienes.");
     }
 
     private async Task<List<int>> ValidateAgendasAsync(int ownerId, IReadOnlyList<int>? requestedIds, CancellationToken ct)

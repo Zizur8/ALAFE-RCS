@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Alafe.Api.DTOs.Configuracion;
 
 public sealed record ConfiguracionPropietarioDto(int PropietarioId, string MonedaPredeterminadaCodigo,
@@ -32,13 +34,13 @@ public sealed class ActualizarConfiguracionOperativaAgendaRequest
     public string? TelefonoPaisCodigo { get; init; }
     public string? TelefonoContacto { get; init; }
     public string? DireccionNegocio { get; init; }
-    public string? NombreComercial { get; init; }
+    [StringLength(150)] public string? NombreComercial { get; init; }
     public string? NombreEventoDefault { get; init; }
     public string MonedaCodigo { get; init; } = "";
     public string ZonaHoraria { get; init; } = "";
     public bool ExigirAnticipoParaConfirmar { get; init; }
     public bool PermitirTraslapes { get; init; }
-    public string? NotaGeneral { get; init; }
+    [StringLength(500)] public string? NotaGeneral { get; init; }
     public bool MostrarNotaGeneral { get; init; }
     public List<ActualizarAgendaHorarioDefaultRequest> HorariosPorDia { get; init; } = [];
 }

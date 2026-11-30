@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using Alafe.Api.Services;
+using Alafe.Api.Data.Extensions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Alafe.Api.Middlewares;
@@ -18,7 +20,10 @@ public sealed class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionM
         }
         catch (Exception exception)
         {
-            var (status, code) = MapException(exception);
+            var responseException = exception is DbUpdateException dbException
+                ? SqlConstraintErrors.Translate(dbException) ?? (Exception)exception
+                : exception;
+            var (status, code) = MapException(responseException);
             if (status >= StatusCodes.Status500InternalServerError)
             {
                 logger.LogError(exception, "Unhandled exception processing {Method} {Path}",
@@ -38,11 +43,11 @@ public sealed class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionM
                 Title = TitleFor(status),
                 Detail = status >= StatusCodes.Status500InternalServerError
                     ? "Ocurrió un error inesperado. Intente de nuevo."
-                    : exception.Message,
+                    : responseException.Message,
                 Instance = context.Request.Path
             };
             problem.Extensions["traceId"] = context.TraceIdentifier;
-            if (exception is ApiApplicationException applicationException)
+            if (responseException is ApiApplicationException applicationException)
             {
                 problem.Extensions["code"] = applicationException.Code;
                 if (applicationException.Meta is not null)

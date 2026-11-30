@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useWorkspace } from '../../context/WorkspaceContext'
-import { getMonedas, type MonedaCatalogo } from '../../features/catalogos/catalogosService'
+import { filterMonedasByUse, getMonedas, type MonedaCatalogo } from '../../features/catalogos/catalogosService'
 import { getClientes, type ClienteDto } from '../../features/clientes/clientesService'
 import {
   addWholeHoursToLocalDateTime,
@@ -47,14 +47,45 @@ const initialTimes = (date: string, schedule: EventComposerProps['horariosSugeri
   return schedule[keys[weekday]] ?? { start: '10:00', end: '22:00' }
 }
 
+function toEventDraft(e: EventoDetalle): EventComposerFormState {
+  return {
+  titulo: e.titulo,
+  fechaInicio: extractLocalDate(e.inicioLocal),
+  fechaFin: extractLocalDate(e.finLocal),
+  horaInicio: extractLocalTime(e.inicioLocal),
+  horaFin: extractLocalTime(e.finLocal),
+  especial: e.esEventoEspecial,
+  decoracion: e.tieneDecoracion,
+  decoracionFecha: e.decoracionInicioLocal
+    ? extractLocalDate(e.decoracionInicioLocal)
+    : extractLocalDate(e.inicioLocal),
+  decoracionHora: e.decoracionInicioLocal ? extractLocalTime(e.decoracionInicioLocal) : '',
+  costoBase: String(e.costoBase),
+  horasExtra: String(e.horasExtra),
+  costoHoraExtra: String(e.costoHoraExtra),
+  anticipo: String(e.anticipoMonto),
+  anticipoMoneda: e.anticipoMonedaCodigo ?? e.monedaCodigo,
+  tipoCambio: e.anticipoTipoCambio ? String(e.anticipoTipoCambio) : '',
+  notas: e.notas ?? '',
+  }
+}
+
 export default function EventComposer(props: EventComposerProps) {
   const { hasPermission } = useAuth()
   const { globalConfig, globalConfigLoading } = useWorkspace()
   const tipoCambioUsdMxn = globalConfig?.tipoCambioUsdMxn ?? 18
   const isEdit = Boolean(props.editingEventoId)
+  const canConsultClients = hasPermission('clientes.consultar')
+  const identity = `${props.open}:${props.agendaId}:${props.editingEventoId ?? 'new'}`
+  const identityRef = useRef(identity)
+  useLayoutEffect(() => { identityRef.current = identity }, [identity])
+  const mountedRef = useRef(false)
+  const mutationRef = useRef(false)
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false } }, [])
   const defaultTitleDependency = isEdit ? '' : props.agendaNombreEventoDefault
   const waitingForNewEventDefaults = !isEdit && (props.agendaSettingsLoading || globalConfigLoading)
   const [detail, setDetail] = useState<EventoDetalle | null>(null)
+  const effectiveCurrency = isEdit && detail ? detail.monedaCodigo : props.monedaCodigo
   const [blocked, setBlocked] = useState(false)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -117,38 +148,19 @@ export default function EventComposer(props: EventComposerProps) {
       setAdvancePaymentDate(localDateTime)
       try {
         const [currencyList, customerPage] = await Promise.all([
-          getMonedas(true),
-          getClientes({ pagina: 1, tamanoPagina: 100, activo: true }),
+          getMonedas(),
+          canConsultClients ? getClientes({ pagina: 1, tamanoPagina: 100, activo: true }) : Promise.resolve(null),
         ])
         if (!live) return
         setCurrencies(currencyList)
-        setClients(customerPage.items.filter((c) => c.activo))
+        setClients(customerPage?.items.filter((c) => c.activo) ?? [])
         if (props.editingEventoId) {
           const e = await getEventoById(props.editingEventoId)
           if (!live) return
           setDetail(e)
           setBlocked(e.estado === 'Cancelado')
           setSelectedClient(e.clienteId)
-          setForm({
-            titulo: e.titulo,
-            fechaInicio: extractLocalDate(e.inicioLocal),
-            fechaFin: extractLocalDate(e.finLocal),
-            horaInicio: extractLocalTime(e.inicioLocal),
-            horaFin: extractLocalTime(e.finLocal),
-            especial: e.esEventoEspecial,
-            decoracion: e.tieneDecoracion,
-            decoracionFecha: e.decoracionInicioLocal
-              ? extractLocalDate(e.decoracionInicioLocal)
-              : extractLocalDate(e.inicioLocal),
-            decoracionHora: e.decoracionInicioLocal ? extractLocalTime(e.decoracionInicioLocal) : '',
-            costoBase: String(e.costoBase),
-            horasExtra: String(e.horasExtra),
-            costoHoraExtra: String(e.costoHoraExtra),
-            anticipo: String(e.anticipoMonto),
-            anticipoMoneda: e.anticipoMonedaCodigo ?? e.monedaCodigo,
-            tipoCambio: e.anticipoTipoCambio ? String(e.anticipoTipoCambio) : '',
-            notas: e.notas ?? '',
-          })
+          setForm(toEventDraft(e))
           setConfirmWithoutAdvance(e.estado === 'Confirmado' && e.anticipoMonto === 0)
         } else {
           const suggested = initialTimes(
@@ -188,15 +200,15 @@ export default function EventComposer(props: EventComposerProps) {
     }
   }, [props.open, props.editingEventoId, props.agendaId, props.agendaSettingsLoading,
     defaultTitleDependency, props.monedaCodigo, props.horariosSugeridosPorDia, props.initialRange,
-    waitingForNewEventDefaults])
+    waitingForNewEventDefaults, canConsultClients])
 
   const update = (key: keyof EventComposerFormState, value: string | boolean) => {
     if (isEdit) setEditHasUnsavedChanges(true)
     setForm((current) => {
       if (key !== 'anticipoMoneda' || typeof value !== 'string')
         return { ...current, [key]: value }
-      const sameCurrency = value === props.monedaCodigo
-      const useUsdMxnRate = isUsdMxnPair(value, props.monedaCodigo)
+      const sameCurrency = value === effectiveCurrency
+      const useUsdMxnRate = isUsdMxnPair(value, effectiveCurrency)
       return {
         ...current,
         anticipoMoneda: value,
@@ -216,7 +228,7 @@ export default function EventComposer(props: EventComposerProps) {
     [form.costoBase, form.horasExtra, form.costoHoraExtra],
   )
   const advance = Number(form.anticipo) || 0
-  const paid = calculateEquivalent(advance, form.anticipoMoneda, props.monedaCodigo, Number(form.tipoCambio) || 0)
+  const paid = calculateEquivalent(advance, form.anticipoMoneda, effectiveCurrency, Number(form.tipoCambio) || 0)
   const displayedTotal = total
   const displayedPaid = isEdit && detail ? detail.montoPagado : paid
   const displayedBalance = Math.max(0, displayedTotal - displayedPaid)
@@ -297,6 +309,7 @@ export default function EventComposer(props: EventComposerProps) {
 
   const save = async (ev: FormEvent) => {
     ev.preventDefault()
+    if (mutationRef.current) return
     setError(null)
     setInvalidFields([])
     const reject = (message: string, field?: string, code?: string) => {
@@ -357,11 +370,11 @@ export default function EventComposer(props: EventComposerProps) {
       reject('Indica un anticipo válido, mayor o igual que cero.', 'anticipo')
       return
     }
-    if (!isEdit && advance > total) {
+    if (!isEdit && form.anticipoMoneda === effectiveCurrency && advance > total) {
       reject('El anticipo no puede ser mayor que el total del evento.', 'anticipo')
       return
     }
-    if (!isEdit && advance > 0 && form.anticipoMoneda !== props.monedaCodigo) {
+    if (!isEdit && advance > 0 && form.anticipoMoneda !== effectiveCurrency) {
       const rate = Number(form.tipoCambio)
       if (!Number.isFinite(rate) || rate <= 0) {
         reject('Indica un tipo de cambio mayor que cero para convertir el anticipo.', 'tipoCambio', 'TIPO_CAMBIO_INVALIDO')
@@ -407,7 +420,7 @@ export default function EventComposer(props: EventComposerProps) {
           : null,
       anticipoTipoCambio: isEdit
         ? (detail?.anticipoTipoCambio ?? null)
-        : advance && form.anticipoMoneda !== props.monedaCodigo
+        : advance && form.anticipoMoneda !== effectiveCurrency
           ? Number(form.tipoCambio) || null
           : null,
       anticipoMetodoPago: !isEdit && advance > 0 ? advanceMethod : null,
@@ -417,6 +430,9 @@ export default function EventComposer(props: EventComposerProps) {
       estado: resultingState,
       notas: form.notas || null,
     }
+    mutationRef.current = true
+    const saveIdentity = identity
+    const isCurrent = () => mountedRef.current && identityRef.current === saveIdentity
     setSaving(true)
     try {
       let savedEvent: EventoDetalle
@@ -424,6 +440,7 @@ export default function EventComposer(props: EventComposerProps) {
         const { agendaId: _agendaId, ...editable } = payload
         void _agendaId
         const updated = await updateEvento(detail.id, { ...editable, rowVersion: detail.rowVersion })
+        if (!isCurrent()) return
         setEditHasUnsavedChanges(false)
         savedEvent =
           updated.estado === 'Pendiente' && resultingState === 'Confirmado'
@@ -434,9 +451,11 @@ export default function EventComposer(props: EventComposerProps) {
       } else {
         throw new Error('No se pudo cargar el evento para editarlo.')
       }
+      if (!isCurrent()) return
       props.onSaved(savedEvent)
       props.onClose()
     } catch (e) {
+      if (!isCurrent()) return
       const parsed = getEventoErrorMessage(e)
       setError(parsed)
       const fieldByCode: Record<string, string> = {
@@ -459,41 +478,49 @@ export default function EventComposer(props: EventComposerProps) {
       setInvalidFields(invalidField ? [invalidField] : [])
       if (parsed.code === 'HORA_LOCAL_AMBIGUA') setAmbiguity('Antes')
     } finally {
-      setSaving(false)
+      mutationRef.current = false
+      if (isCurrent()) setSaving(false)
     }
   }
 
   const reloadDetail = async () => {
     if (!props.editingEventoId) return
+    const reloadIdentity = identity
     setLoading(true)
     try {
       const e = await getEventoById(props.editingEventoId)
+      if (!mountedRef.current || identityRef.current !== reloadIdentity) return
       setDetail(e)
+      setForm(toEventDraft(e))
+      setSelectedClient(e.clienteId)
+      setConfirmWithoutAdvance(e.estado === 'Confirmado' && e.anticipoMonto === 0)
+      setEditHasUnsavedChanges(false)
+      setInvalidFields([])
+      setAmbiguity('')
       setBlocked(e.estado === 'Cancelado')
       setError(null)
     } catch (e) {
-      setError(getEventoErrorMessage(e))
+      if (mountedRef.current && identityRef.current === reloadIdentity) setError(getEventoErrorMessage(e))
     } finally {
-      setLoading(false)
+      if (mountedRef.current && identityRef.current === reloadIdentity) setLoading(false)
     }
   }
 
   if (!props.open) return null
   const conflict = error?.meta && 'eventoId' in error.meta ? (error.meta as EventoTraslapeMeta) : null
-  const moneyOptions = currencies.length
-    ? currencies
-    : [{ codigo: props.monedaCodigo, nombre: props.monedaCodigo, simbolo: '$', habilitadaEnAgenda: true }]
-  const currencySymbol = moneyOptions.find((m) => m.codigo === props.monedaCodigo)?.simbolo || '$'
+  const moneyOptions = filterMonedasByUse(currencies, 'movimiento', form.anticipoMoneda)
+  const currencySymbol = currencies.find((m) => m.codigo === effectiveCurrency)?.simbolo || '$'
+  const close = () => { if (!mutationRef.current) props.onClose() }
 
   return (
-    <div className="agenda-modal-backdrop">
+    <div className="agenda-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close() }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); close() } }}>
       <section className="event-composer" role="dialog" aria-modal="true" aria-labelledby="composer-title">
         <header className="event-composer__header">
           <div>
             <span className="section-kicker">{isEdit ? 'EVENTO' : 'NUEVA RESERVA'}</span>
             <h2 id="composer-title">{isEdit ? 'Editar evento' : 'Agendar evento'}</h2>
           </div>
-          <button type="button" className="dialog-close" aria-label="Cerrar" onClick={props.onClose}>
+          <button type="button" className="dialog-close" aria-label="Cerrar" disabled={saving} onClick={close}>
             ×
           </button>
         </header>
@@ -527,6 +554,7 @@ export default function EventComposer(props: EventComposerProps) {
                 <EventClientSection
                   clients={clients}
                   selected={selected}
+                  canConsultClients={canConsultClients}
                   canManageClients={hasPermission('clientes.gestionar')}
                   saving={saving}
                   errorMessage={error?.message}
@@ -556,7 +584,7 @@ export default function EventComposer(props: EventComposerProps) {
 
               <EventFinanceAside
                 isEdit={isEdit}
-                monedaCodigo={props.monedaCodigo}
+                monedaCodigo={effectiveCurrency}
                 tipoCambioUsdMxn={tipoCambioUsdMxn}
                 currencySymbol={currencySymbol}
                 moneyOptions={moneyOptions}
@@ -639,7 +667,7 @@ export default function EventComposer(props: EventComposerProps) {
 
             <footer className="event-composer__footer">
               <div>
-                <button type="button" className="cancel-button" onClick={props.onClose}>
+                <button type="button" className="cancel-button" disabled={saving} onClick={close}>
                   Cancelar
                 </button>
                 <button

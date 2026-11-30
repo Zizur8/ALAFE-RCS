@@ -1,3 +1,4 @@
+using Alafe.Api.Services.Rules;
 using System.Data;
 using System.Data.Common;
 using Alafe.Api.Common;
@@ -184,6 +185,8 @@ public sealed class EventoService(
         ChangeStatusAsync(id, request.RowVersion, (e, _) =>
         {
             if (e.Estado is not (Evento.Pendiente or Evento.Confirmado)) throw StateConflict();
+            if (request.MotivoCancelacion?.Length > 300)
+                throw new UnprocessableEntityException("MotivoCancelacion no puede superar 300 caracteres.", "MOTIVO_CANCELACION_INVALIDO");
             e.Estado = Evento.Cancelado; e.CanceladoPorUsuarioId = UserId; e.CanceladoEnUtc = DateTime.UtcNow;
             e.MotivoCancelacion = request.MotivoCancelacion.NormalizeOptional();
         }, lockAgenda: false, ct);
@@ -266,21 +269,20 @@ public sealed class EventoService(
 
     private async Task<(decimal Total, decimal Paid, string? AdvanceCurrency, decimal? Rate)> CalculateMoneyAsync(EventoEditableRequest r, string currency, CancellationToken ct)
     {
-        if (r.CostoBase < 0 || r.HorasExtra < 0 || r.CostoHoraExtra < 0 || r.AnticipoMonto < 0)
-            throw new UnprocessableEntityException("Los importes y horas no pueden ser negativos.", "IMPORTE_INVALIDO");
-        var total = Math.Round(r.CostoBase + r.HorasExtra * r.CostoHoraExtra, 2, MidpointRounding.AwayFromZero);
+        var total = CalculateTotal(r);
         if (r.AnticipoMonto == 0) return (total, 0, null, null);
         var advanceCode = string.IsNullOrWhiteSpace(r.AnticipoMonedaCodigo) ? currency : r.AnticipoMonedaCodigo.Trim().ToUpperInvariant();
+        if (!await db.Monedas.AnyAsync(m => m.Codigo == advanceCode && m.Activo && m.HabilitadaEnMovimiento, ct))
+            throw new UnprocessableEntityException("La moneda debe estar activa y habilitada para movimientos.", "MONEDA_INVALIDA");
         decimal paid; decimal? rate;
         if (advanceCode != currency)
         {
-            if (!await db.Monedas.AnyAsync(m => m.Codigo == advanceCode, ct)) throw new UnprocessableEntityException("La moneda de anticipo no existe.", "MONEDA_INVALIDA");
             if (r.AnticipoTipoCambio is null or <= 0) throw new UnprocessableEntityException("El tipo de cambio debe ser mayor que cero.", "TIPO_CAMBIO_INVALIDO");
             rate = r.AnticipoTipoCambio;
         }
         else rate = null;
         var conversion = CurrencyConversion.Convertir(r.AnticipoMonto, advanceCode, currency, rate ?? 1.0000m);
-        paid = conversion.MontoEquivalente;
+        paid = MoneyRules.Amount(conversion.MontoEquivalente, "MontoEquivalente");
         if (paid > total) throw new UnprocessableEntityException("El anticipo convertido supera el total del evento.", "ANTICIPO_SUPERA_TOTAL");
         return (total, paid, advanceCode, rate);
     }
@@ -288,9 +290,12 @@ public sealed class EventoService(
     private static decimal CalculateTotal(EventoEditableRequest r)
     {
         ValidateHorasExtra(r.HorasExtra);
-        if (r.CostoBase < 0 || r.CostoHoraExtra < 0)
-            throw new UnprocessableEntityException("Los importes y horas no pueden ser negativos.", "IMPORTE_INVALIDO");
-        return Math.Round(r.CostoBase + r.HorasExtra * r.CostoHoraExtra, 2, MidpointRounding.AwayFromZero);
+        MoneyRules.Amount(r.CostoBase, nameof(r.CostoBase));
+        MoneyRules.Amount(r.CostoHoraExtra, nameof(r.CostoHoraExtra));
+        MoneyRules.Amount(r.AnticipoMonto, nameof(r.AnticipoMonto));
+        if (r.AnticipoTipoCambio.HasValue)
+            MoneyRules.ExchangeRate(r.AnticipoTipoCambio.Value, nameof(r.AnticipoTipoCambio));
+        return MoneyRules.Amount(r.CostoBase + r.HorasExtra * r.CostoHoraExtra, "MontoTotal");
     }
 
     private static void ValidateHorasExtra(decimal hours)

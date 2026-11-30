@@ -4,7 +4,7 @@ namespace Alafe.Api.DTOs.Auth;
 
 public sealed class RegisterOwnerRequest
 {
-    [Required, StringLength(160, MinimumLength = 2)] public string NombreCompleto { get; init; } = "";
+    [Required, StringLength(150, MinimumLength = 2)] public string NombreCompleto { get; init; } = "";
     [Required, EmailAddress, StringLength(254)] public string Correo { get; init; } = "";
     [Required, MinLength(8), StringLength(200)] public string Password { get; init; } = "";
     [Required, StringLength(120, MinimumLength = 2)] public string NombreEspacioTrabajo { get; init; } = "";
