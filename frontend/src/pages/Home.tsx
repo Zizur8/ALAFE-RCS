@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 
 interface HomeProps {
   theme: 'light' | 'dark'
   onToggleTheme: () => void
 }
+
+const CURRENT_YEAR = new Date().getFullYear()
 
 function BrandMark() {
   return (
@@ -27,8 +30,12 @@ function ThemeIcon({ theme }: { theme: 'light' | 'dark' }) {
 }
 
 export default function Home({ theme, onToggleTheme }: HomeProps) {
+  const { login } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [rememberMe, setRememberMe] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -37,9 +44,16 @@ export default function Home({ theme, onToggleTheme }: HomeProps) {
     event.preventDefault()
     if (isSubmitting) return
     setIsSubmitting(true)
-    await new Promise((resolve) => window.setTimeout(resolve, 500))
-    setMessage('No fue posible iniciar sesión. Verifica tus datos e inténtalo de nuevo.')
-    setIsSubmitting(false)
+    setMessage('')
+    try {
+      await login(email, password, rememberMe)
+      const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
+      navigate(from || '/app', { replace: true })
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'No fue posible iniciar sesión.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -79,15 +93,15 @@ export default function Home({ theme, onToggleTheme }: HomeProps) {
               <span>Contraseña</span>
               <span className="input-wrap"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5" stroke="currentColor" strokeWidth="1.6"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg><input type={showPassword ? 'text' : 'password'} name="password" autoComplete="current-password" placeholder="Escribe tu contraseña" value={password} onChange={(event) => { setPassword(event.target.value); setMessage('') }} required /><button className="password-toggle" type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}>{showPassword ? 'Ocultar' : 'Mostrar'}</button></span>
             </label>
-            <div className="form-meta"><label className="remember"><input type="checkbox" /><span className="custom-check" />Recordarme</label><button className="text-button" type="button" onClick={() => setMessage('Solicita el restablecimiento de tu contraseña con el administrador de tu cuenta.')}>¿Olvidaste tu contraseña?</button></div>
+            <div className="form-meta"><label className="remember"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} /><span className="custom-check" />Recordarme</label><button className="text-button" type="button" onClick={() => setMessage('Solicita el restablecimiento de tu contraseña con el administrador de tu cuenta.')}>¿Olvidaste tu contraseña?</button></div>
             <button className="submit-button" type="submit" disabled={isSubmitting}>{isSubmitting ? <><span className="submit-spinner" aria-hidden="true" /> Iniciando sesión…</> : 'Iniciar sesión'}</button>
             {message && <p className="form-message" role="status">{message}</p>}
+            <Link className="home-register-link" to="/registro">¿Nuevo en ALAFE? Ver planes y crear cuenta</Link>
           </form>
-          <Link className="home-agenda-link" to="/app"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="4.5" width="14" height="13" rx="2" stroke="currentColor" strokeWidth="1.5"/><path d="M6.5 2.5v4M13.5 2.5v4M3.5 8h13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>Ir a la agenda</Link>
         </section>
       </main>
 
-      <footer className="site-footer"><span>© {new Date().getFullYear()} ALAFE</span><a href="mailto:hola@alafe.mx">¿Necesitas ayuda?</a></footer>
+      <footer className="site-footer"><span>© {CURRENT_YEAR} ALAFE</span><a href="mailto:hola@alafe.mx">¿Necesitas ayuda?</a></footer>
     </div>
   )
 }
