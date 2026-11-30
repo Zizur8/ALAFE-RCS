@@ -1,17 +1,18 @@
 import type { ReactNode } from 'react'
-import type { BadgeTone } from './mockData'
 
-export function ModuleHeader({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action: string }) {
+export type BadgeTone = 'accent' | 'success' | 'warning' | 'danger' | 'info' | 'neutral'
+
+export function ModuleHeader({ eyebrow, title, description, action, onAction }: { eyebrow: string; title: string; description: string; action: string; onAction?: () => void }) {
   return (
     <header className="module-page-header">
       <div><span className="section-kicker">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div>
-      <button type="button" className="module-primary-action"><span aria-hidden="true">＋</span>{action}</button>
+      <button type="button" className="module-primary-action" onClick={onAction}><span aria-hidden="true">＋</span>{action}</button>
     </header>
   )
 }
 
-export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; children: ReactNode }) {
-  return <span className={`module-badge module-badge--${tone}`}>{children}</span>
+export function Badge({ tone = 'neutral', children, title }: { tone?: BadgeTone; children: ReactNode; title?: string }) {
+  return <span className={`module-badge module-badge--${tone}`} title={title}>{children}</span>
 }
 
 export function SearchField({ placeholder }: { placeholder: string }) {

@@ -1,0 +1,347 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { buildLocalDateTime, extractLocalDate, formatCurrency, formatLocalClock, formatLocalDate } from '../../features/eventos/dateUtils'
+import { anularMovimiento, createMovimiento, getEventoMovimientos } from '../../features/movimientos/movimientosService'
+import { getMovimientoErrorMessage, type AnularMovimientoPayload, type ConceptoMovimiento, type CreateMovimientoPayload, type EventoMovimientosResponse, type MetodoPago, type MovimientoDto, type MovimientoError, type TipoMovimiento } from '../../features/movimientos/types'
+import { getMonedas, type MonedaCatalogo } from '../../features/catalogos/catalogosService'
+import { useWorkspace } from '../../context/WorkspaceContext'
+import { calculateEquivalent, exchangeHelpText, exchangeQuote, formatCurrencyAmount, isUsdMxnPair, normalizeDecimalInput } from '../../features/eventos/currencyUtils'
+import './EventPaymentsDialog.css'
+
+export interface EventPaymentsDialogProps {
+  open: boolean
+  eventoId: number
+  canEdit: boolean
+  monedas?: MonedaCatalogo[]
+  onClose: () => void
+  onChanged: (response: EventoMovimientosResponse) => void
+}
+
+const conceptLabels: Record<ConceptoMovimiento, string> = {
+  Anticipo: 'Anticipo', Abono: 'Abono', Liquidacion: 'Liquidación', HorasExtra: 'Horas extra', Devolucion: 'Devolución',
+}
+
+function zonedNow(timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date())
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value ?? ''
+  return { date: `${value('year')}-${value('month')}-${value('day')}`, time: `${value('hour')}:${value('minute')}` }
+}
+
+function utcParts(value: string, timeZone: string) {
+  const iso = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(iso))
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value ?? ''
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` }
+}
+
+function utcDisplay(value: string | null, timeZone: string, dateFormat: Parameters<typeof formatLocalDate>[1]) {
+  if (!value) return '—'
+  const parts = utcParts(value, timeZone)
+  return `${formatLocalDate(`${parts.date}T${parts.time}:00`, dateFormat)} · ${formatLocalClock(`${parts.date}T${parts.time}:00`)}`
+}
+
+function amountValue(value: string) {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
+  const { globalConfig } = useWorkspace()
+  const dateFormat = globalConfig?.formatoFecha ?? 'DD/MM/YYYY'
+  const tipoCambioUsdMxn = globalConfig?.tipoCambioUsdMxn ?? 18
+  const [summary, setSummary] = useState<EventoMovimientosResponse | null>(null)
+  const [currencies, setCurrencies] = useState<MonedaCatalogo[]>(props.monedas ?? [])
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<MovimientoError | null>(null)
+  const [operation, setOperation] = useState<TipoMovimiento>('Pago')
+  const [concept, setConcept] = useState<ConceptoMovimiento>('Abono')
+  const [conceptWasChosen, setConceptWasChosen] = useState(false)
+  const [method, setMethod] = useState<MetodoPago>('Efectivo')
+  const [currency, setCurrency] = useState('')
+  const [amount, setAmount] = useState('')
+  const [exchangeRate, setExchangeRate] = useState('1')
+  const [paymentDate, setPaymentDate] = useState('')
+  const [paymentTime, setPaymentTime] = useState('')
+  const [ambiguity, setAmbiguity] = useState<'Antes' | 'Despues' | ''>('')
+  const [reference, setReference] = useState('')
+  const [notes, setNotes] = useState('')
+  const [annullingId, setAnnullingId] = useState<number | null>(null)
+  const [annulReason, setAnnulReason] = useState('')
+  const [annulError, setAnnulError] = useState('')
+  const [annulSaving, setAnnulSaving] = useState(false)
+
+  useEffect(() => {
+    if (!props.open || !props.eventoId) return
+    let live = true
+    const load = async () => {
+      setLoading(true)
+      setError(null)
+      setSummary(null)
+      setOperation('Pago')
+      setConcept('Abono')
+      setConceptWasChosen(false)
+      setCurrency('')
+      setAmount('')
+      setExchangeRate('1')
+      setReference('')
+      setNotes('')
+      setAmbiguity('')
+      setAnnullingId(null)
+      try {
+        const [result, currencyList] = await Promise.all([
+          getEventoMovimientos(props.eventoId), props.monedas ? Promise.resolve(props.monedas) : getMonedas(),
+        ])
+        if (!live) return
+        setSummary(result)
+        setCurrencies(currencyList)
+        setCurrency(result.monedaCodigo)
+        const now = zonedNow(result.zonaHorariaIana)
+        setPaymentDate(now.date)
+        setPaymentTime(now.time)
+      } catch (reason) {
+        if (live) setError(getMovimientoErrorMessage(reason))
+      } finally {
+        if (live) setLoading(false)
+      }
+    }
+    void load()
+    return () => { live = false }
+  }, [props.open, props.eventoId, props.monedas])
+
+  const amountNumber = amountValue(amount)
+  const rateNumber = amountValue(exchangeRate)
+  const equivalent = useMemo(() => calculateEquivalent(amountNumber, currency, summary?.monedaCodigo ?? currency, rateNumber),
+    [amountNumber, currency, rateNumber, summary?.monedaCodigo])
+  const currenciesForSelect = currencies.length ? currencies : summary ? [{ codigo: summary.monedaCodigo, nombre: summary.monedaCodigo, simbolo: '$', habilitadaEnAgenda: true }] : []
+  const currencySymbol = currenciesForSelect.find(item => item.codigo === currency)?.simbolo || '$'
+  const canPay = Boolean(summary && summary.estado !== 'Cancelado' && summary.saldoPendiente > 0)
+  const canRefund = Boolean(summary && summary.montoPagado > 0)
+
+  const effectiveConcept: ConceptoMovimiento =
+    operation === 'Devolucion'
+      ? 'Devolucion'
+      : conceptWasChosen || !summary || amountNumber <= 0
+        ? concept
+        : summary.horasExtra > 0 && equivalent === Math.round(summary.horasExtra * summary.costoHoraExtra * 100) / 100
+          ? 'HorasExtra'
+          : equivalent === summary.saldoPendiente
+            ? 'Liquidacion'
+            : 'Abono'
+
+  const setOperationMode = (value: TipoMovimiento) => {
+    setOperation(value)
+    setError(null)
+    setAmbiguity('')
+    setConcept(value === 'Devolucion' ? 'Devolucion' : 'Abono')
+    setConceptWasChosen(false)
+  }
+
+  const onAmountChange = (value: string) => {
+    const normalized = normalizeDecimalInput(value, 2)
+    if (normalized !== null) {
+      setAmount(normalized)
+      setConceptWasChosen(false)
+    }
+  }
+
+  const onCurrencyChange = (nextCurrency: string) => {
+    setCurrency(nextCurrency)
+    setConceptWasChosen(false)
+    if (nextCurrency === summary?.monedaCodigo) setExchangeRate('1')
+    else if (summary && isUsdMxnPair(nextCurrency, summary.monedaCodigo)) setExchangeRate(String(tipoCambioUsdMxn))
+    else setExchangeRate('')
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!summary) return
+    setError(null)
+    if (amountNumber <= 0) { setError({ message: 'Escribe un monto mayor que cero.' }); return }
+    if (currency !== summary.monedaCodigo && rateNumber <= 0) { setError({ code: 'TIPO_CAMBIO_INVALIDO', message: 'Indica un tipo de cambio mayor que cero.' }); return }
+    if (!paymentDate || !paymentTime) { setError({ message: 'Indica la fecha y la hora del pago.' }); return }
+    const payload: CreateMovimientoPayload = {
+      tipo: operation,
+      concepto: effectiveConcept,
+      metodoPago: method,
+      monedaCodigo: currency,
+      montoOriginal: amountNumber,
+      tipoCambio: currency === summary.monedaCodigo ? 1 : rateNumber,
+      referencia: reference.trim() || null,
+      notas: notes.trim() || null,
+      fechaPagoLocal: buildLocalDateTime(paymentDate, paymentTime),
+      fechaPagoAmbiguityPreference: ambiguity || null,
+      eventoRowVersion: summary.eventoRowVersion,
+    }
+    setSaving(true)
+    try {
+      const updated = await createMovimiento(props.eventoId, payload)
+      setSummary(updated)
+      setAmount('')
+      setReference('')
+      setNotes('')
+      setAmbiguity('')
+      setConcept('Abono')
+      setConceptWasChosen(false)
+      props.onChanged(updated)
+    } catch (reason) {
+      const parsed = getMovimientoErrorMessage(reason)
+      setError(parsed)
+      if (parsed.code === 'HORA_LOCAL_AMBIGUA') setAmbiguity('')
+    } finally { setSaving(false) }
+  }
+
+  const startAnnul = (movement: MovimientoDto) => {
+    setAnnullingId(movement.id)
+    setAnnulReason('')
+    setAnnulError('')
+  }
+
+  const confirmAnnul = async (movement: MovimientoDto) => {
+    const motivo = annulReason.trim()
+    if (motivo.length < 1 || motivo.length > 300) { setAnnulError('El motivo debe tener entre 1 y 300 caracteres.'); return }
+    const payload: AnularMovimientoPayload = { motivo, rowVersion: movement.rowVersion }
+    setAnnulSaving(true)
+    setAnnulError('')
+    try {
+      const updated = await anularMovimiento(props.eventoId, movement.id, payload)
+      setSummary(updated)
+      setAnnullingId(null)
+      props.onChanged(updated)
+    } catch (reason) {
+      const parsed = getMovimientoErrorMessage(reason)
+      setAnnulError(parsed.message)
+    } finally { setAnnulSaving(false) }
+  }
+
+  if (!props.open) return null
+
+  return <div className="payments-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) props.onClose() }}>
+    <section className="payments-dialog" role="dialog" aria-modal="true" aria-labelledby="payments-title">
+      <header className="payments-header">
+        <div className="payments-header__title">
+          <span className="payments-kicker">MOVIMIENTOS DEL EVENTO</span>
+          <h2 id="payments-title">{summary?.titulo ?? 'Pagos y devoluciones'}</h2>
+          {summary && <div className="payments-subtitle"><span>{summary.clienteNombre ?? 'Sin cliente'}</span><span className={`payments-state payments-state--${summary.estado.toLowerCase()}`}>{summary.estado}</span></div>}
+        </div>
+        <button type="button" className="payments-close" aria-label="Cerrar" onClick={props.onClose}>×</button>
+      </header>
+
+      {loading ? <div className="payments-loading" role="status">Cargando movimientos…</div> : error?.code && !summary ? <div className="payments-load-error" role="alert">{error.message}</div> : summary && <>
+        <div className="payments-summary" aria-label="Resumen financiero">
+          <div><span>Total</span><strong>{formatCurrency(summary.montoTotal, summary.monedaCodigo)}</strong></div>
+          <div><span>Pagado</span><strong>{formatCurrency(summary.montoPagado, summary.monedaCodigo)}</strong></div>
+          <div className="payments-summary__balance"><span>Saldo pendiente</span>{summary.saldoPendiente <= 0
+            ? <strong className="payments-settled">Liquidado</strong>
+            : <strong>{formatCurrency(summary.saldoPendiente, summary.monedaCodigo)}</strong>}</div>
+        </div>
+
+        <div className="payments-content">
+          {props.canEdit && <section className="payments-form-panel" aria-labelledby="movement-form-title">
+            <div className="payments-section-heading"><div><h3 id="movement-form-title">Registrar movimiento</h3><p>El saldo se actualiza al guardar.</p></div></div>
+            <div className="payments-tabs" role="tablist" aria-label="Tipo de operación">
+              <button type="button" role="tab" aria-selected={operation === 'Pago'} className={operation === 'Pago' ? 'is-active' : ''}
+                disabled={!canPay} onClick={() => setOperationMode('Pago')}>Registrar pago</button>
+              <button type="button" role="tab" aria-selected={operation === 'Devolucion'} className={operation === 'Devolucion' ? 'is-active' : ''}
+                disabled={!canRefund} onClick={() => setOperationMode('Devolucion')}>Devolución</button>
+            </div>
+            {!canPay && <p className="payments-hint" role="status">{summary.estado === 'Cancelado' ? 'Registrar pago está deshabilitado: el evento está cancelado.' : 'Registrar pago está deshabilitado: no hay saldo pendiente.'}</p>}
+            {!canRefund && <p className="payments-hint" role="status">Devolución está deshabilitada: no hay pagos disponibles para devolver.</p>}
+            {error && <div className="payments-feedback" role="alert"><p>{error.message}</p>{error.code === 'HORA_LOCAL_AMBIGUA' && <label className="payments-field payments-ambiguity">La hora ocurrió dos veces
+              <select value={ambiguity} onChange={event => setAmbiguity(event.target.value as 'Antes' | 'Despues' | '')}>
+                <option value="">Elige la ocurrencia</option><option value="Antes">Antes</option><option value="Despues">Después</option>
+              </select>
+            </label>}{error.code === 'CONCURRENCY_CONFLICT' && <button type="button" className="payments-text-button" onClick={() => void getEventoMovimientos(props.eventoId).then(updated => { setSummary(updated); setError(null) }).catch(reason => setError(getMovimientoErrorMessage(reason)))}>Actualizar información</button>}</div>}
+
+            <form onSubmit={submit}>
+              {operation === 'Pago' && <button type="button" className="payments-settle-button" disabled={!canPay} onClick={() => {
+                setAmount(summary.saldoPendiente.toFixed(2)); setCurrency(summary.monedaCodigo); setExchangeRate('1');
+                setConcept('Liquidacion'); setConceptWasChosen(true)
+              }}>Liquidar saldo <strong>{formatCurrency(summary.saldoPendiente, summary.monedaCodigo)}</strong></button>}
+
+              <div className="payments-field-row">
+                <label className="payments-field">Monto
+                  <div className="payments-money-input"><span>{currencySymbol}</span><input aria-label="Monto" type="text" inputMode="decimal" autoComplete="off" placeholder="0.00" value={amount} onChange={event => onAmountChange(event.target.value)} /></div>
+                </label>
+                <label className="payments-field">Moneda
+                  <select value={currency || summary.monedaCodigo} onChange={event => onCurrencyChange(event.target.value)}>
+                    {currenciesForSelect.map(item => <option key={item.codigo} value={item.codigo}>{item.codigo} · {item.nombre}</option>)}
+                  </select>
+                </label>
+              </div>
+              {currency !== summary.monedaCodigo && <div className="payments-field-row payments-exchange-row">
+                <label className="payments-field">Tipo de cambio
+                  <input type="text" inputMode="decimal" autoComplete="off" placeholder="1.0000" value={exchangeRate} onChange={event => { const normalized = normalizeDecimalInput(event.target.value, 4); if (normalized !== null) { setExchangeRate(normalized); setConceptWasChosen(false) } }} />
+                  <small>{exchangeHelpText(currency, summary.monedaCodigo, tipoCambioUsdMxn)}</small>
+                </label>
+                <div className="payments-equivalent"><span>Equivalente</span><strong>{formatCurrencyAmount(equivalent, summary.monedaCodigo)}</strong></div>
+              </div>}
+
+              <fieldset className="payments-method"><legend>Método de pago</legend><div>
+                {(['Efectivo', 'Transferencia'] as const).map(value => <button key={value} type="button" aria-pressed={method === value} className={method === value ? 'is-active' : ''} onClick={() => setMethod(value)}>{value}</button>)}
+              </div></fieldset>
+
+              {operation === 'Pago' && <label className="payments-field">Concepto
+                <select value={effectiveConcept} onChange={event => { setConcept(event.target.value as ConceptoMovimiento); setConceptWasChosen(true) }}>
+                  {(['Abono', 'Liquidacion', 'HorasExtra', 'Anticipo'] as const).map(value => <option key={value} value={value}>{conceptLabels[value]}</option>)}
+                </select>
+              </label>}
+
+              <fieldset className="payments-date-group"><legend>Fecha y hora del pago</legend><div className="payments-field-row">
+                <label className="payments-field">Fecha<input type="date" max={zonedNow(summary.zonaHorariaIana).date} value={paymentDate} onChange={event => { setPaymentDate(event.target.value); setAmbiguity('') }} /></label>
+                <label className="payments-field">Hora<input type="time" value={paymentTime} onChange={event => { setPaymentTime(event.target.value); setAmbiguity('') }} /></label>
+              </div></fieldset>
+
+              <label className="payments-field">Referencia <span className="payments-optional">opcional</span><input maxLength={100} value={reference} onChange={event => setReference(event.target.value)} placeholder={method === 'Transferencia' ? 'Folio SPEI / últimos 4 dígitos' : 'Número de recibo o referencia'} /></label>
+              <label className="payments-field">Notas <span className="payments-optional">opcional</span><textarea rows={2} maxLength={300} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Detalle adicional…" /></label>
+              <button type="submit" className={`payments-submit ${operation === 'Devolucion' ? 'payments-submit--refund' : ''}`} disabled={saving || (operation === 'Pago' ? !canPay : !canRefund)}>
+                {saving ? 'Guardando…' : operation === 'Pago' ? 'Registrar pago' : 'Registrar devolución'}
+              </button>
+            </form>
+          </section>}
+
+          <section className="payments-history" aria-labelledby="payments-history-title">
+            <div className="payments-section-heading"><div><h3 id="payments-history-title">Historial</h3><p>{summary.movimientos.length} {summary.movimientos.length === 1 ? 'movimiento' : 'movimientos'}</p></div></div>
+            {summary.movimientos.length === 0 ? <div className="payments-empty"><span aria-hidden="true">＋</span><strong>Aún no hay movimientos</strong><p>Los pagos y devoluciones aparecerán aquí.</p></div> : <ol className="payments-list">
+              {summary.movimientos.map(movement => {
+                const paidDay = extractLocalDate(movement.fechaPagoLocal)
+                const registered = utcParts(movement.fechaRegistroUtc, summary.zonaHorariaIana)
+                const separateDays = paidDay !== registered.date
+                const isRefund = movement.tipo === 'Devolucion'
+                const displayAmount = isRefund ? -movement.montoEquivalente : movement.montoEquivalente
+                return <li key={movement.id} className={`payments-movement ${movement.anulado ? 'is-void' : ''}`}>
+                  <div className="payments-movement__top">
+                    <div className="payments-badges"><span className={`payments-concept payments-concept--${isRefund ? 'refund' : 'payment'}`}>{conceptLabels[movement.concepto]}</span><span className="payments-method-badge">{movement.metodoPago}</span>{movement.anulado && <span className="payments-void-badge">Anulado</span>}</div>
+                    <strong className={`payments-movement__amount ${isRefund ? 'is-refund' : ''}`}>{isRefund ? '−' : '+'}{formatCurrency(Math.abs(displayAmount), summary.monedaCodigo)}</strong>
+                  </div>
+                  {movement.monedaCodigo !== summary.monedaCodigo && <p className="payments-original-amount">Original: {formatCurrency(movement.montoOriginal, movement.monedaCodigo)} · Cotización aplicada: {exchangeQuote(movement.monedaCodigo, summary.monedaCodigo, movement.tipoCambio)}</p>}
+                  <div className="payments-movement__details">
+                    <div className="payments-dates"><span>Pagado: {formatLocalDate(movement.fechaPagoLocal, dateFormat)} · {formatLocalClock(movement.fechaPagoLocal)}</span>
+                      {separateDays && <span className="payments-audit-date">Capturado: {utcDisplay(movement.fechaRegistroUtc, summary.zonaHorariaIana, dateFormat)}</span>}
+                    </div>
+                    <span>Registró {movement.registradoPorNombre}</span>
+                  </div>
+                  {movement.referencia && <p className="payments-detail-text"><strong>Referencia:</strong> {movement.referencia}</p>}
+                  {movement.notas && <p className="payments-detail-text"><strong>Notas:</strong> {movement.notas}</p>}
+                  {movement.anulado && <div className="payments-void-details"><p><strong>Motivo:</strong> {movement.motivoAnulacion}</p><span>Anuló {movement.anuladoPorNombre ?? '—'}{movement.anuladoEnUtc ? ` · ${utcDisplay(movement.anuladoEnUtc, summary.zonaHorariaIana, dateFormat)}` : ''}</span></div>}
+                  {props.canEdit && !movement.anulado && <div className="payments-annul-area">
+                    {annullingId === movement.id ? <div className="payments-annul-form"><label className="payments-field">Motivo de anulación<textarea rows={2} maxLength={300} value={annulReason} onChange={event => setAnnulReason(event.target.value)} placeholder="Explica por qué se anula este movimiento" /></label>
+                      {annulError && <p className="payments-annul-error" role="alert">{annulError}</p>}
+                      <div><button type="button" className="payments-cancel-button" onClick={() => setAnnullingId(null)}>Volver</button><button type="button" className="payments-confirm-annul" disabled={annulSaving || !annulReason.trim()} onClick={() => void confirmAnnul(movement)}>{annulSaving ? 'Anulando…' : 'Confirmar anulación'}</button></div>
+                    </div> : <button type="button" className="payments-annul-trigger" onClick={() => startAnnul(movement)}>Anular</button>}
+                  </div>}
+                </li>
+              })}
+            </ol>}
+          </section>
+        </div>
+        {!props.canEdit && <p className="payments-readonly-note">Tienes acceso de consulta. Para registrar pagos o devoluciones necesitas permiso de edición.</p>}
+      </>}
+    </section>
+  </div>
+}
