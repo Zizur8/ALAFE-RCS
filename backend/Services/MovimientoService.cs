@@ -1,3 +1,4 @@
+using Alafe.Api.Services.Rules;
 using Alafe.Api.Common;
 using Alafe.Api.Data;
 using Alafe.Api.Data.Extensions;
@@ -79,6 +80,8 @@ public sealed class MovimientoService(
             throw Invalid("El concepto no corresponde al tipo de movimiento.", "CONCEPTO_MOVIMIENTO_INVALIDO");
         if (metodo is not ("Efectivo" or "Transferencia"))
             throw Invalid("El método de pago debe ser 'Efectivo' o 'Transferencia'.", "METODO_PAGO_INVALIDO");
+        MoneyRules.Amount(request.MontoOriginal, nameof(request.MontoOriginal));
+        MoneyRules.ExchangeRate(request.TipoCambio, nameof(request.TipoCambio));
         if (request.MontoOriginal <= 0)
             throw Invalid("El monto original debe ser mayor que cero.", "MONTO_INVALIDO");
         if (request.Referencia?.Length > 100 || request.Notas?.Length > 300)
@@ -87,17 +90,15 @@ public sealed class MovimientoService(
         var monedaCodigo = request.MonedaCodigo?.Trim().ToUpperInvariant();
         if (string.IsNullOrWhiteSpace(monedaCodigo) || monedaCodigo.Length != 3 ||
             !await db.Monedas.AnyAsync(m => m.Codigo == monedaCodigo && m.Activo && m.HabilitadaEnMovimiento, ct))
-            throw Invalid("La moneda no existe o está inactiva.", "MONEDA_INVALIDA", new { monedaCodigo });
+            throw Invalid("La moneda debe estar activa y habilitada para movimientos.", "MONEDA_INVALIDA", new { monedaCodigo });
 
-        if (monedaCodigo != evento.MonedaCodigo && request.TipoCambio <= 0)
-            throw Invalid("El tipo de cambio debe ser mayor que cero.", "TIPO_CAMBIO_INVALIDO");
         decimal tipoCambio;
         decimal montoEquivalente;
         try
         {
             var conversion = CurrencyConversion.Convertir(request.MontoOriginal, monedaCodigo, evento.MonedaCodigo, request.TipoCambio);
             tipoCambio = conversion.TipoCambio;
-            montoEquivalente = conversion.MontoEquivalente;
+            montoEquivalente = MoneyRules.Amount(conversion.MontoEquivalente, "MontoEquivalente");
         }
         catch (OverflowException) { throw Invalid("El monto convertido excede el rango permitido.", "MONTO_INVALIDO"); }
         if (montoEquivalente <= 0)
