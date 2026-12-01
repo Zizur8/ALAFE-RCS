@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUsuarioService, UsuarioService>();
         services.AddScoped<IClienteService, ClienteService>();
         services.AddScoped<IConfiguracionService, ConfiguracionService>();
+        services.AddScoped<IAgendaAdministrationService, AgendaAdministrationService>();
         services.AddSingleton<EventoTimeZoneHelper>();
         services.AddScoped<IEventoService, EventoService>();
         services.AddScoped<IMovimientoService, MovimientoService>();

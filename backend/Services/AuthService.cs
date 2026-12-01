@@ -1,3 +1,4 @@
+using Alafe.Api.Services.Rules;
 using System.Data;
 using Alafe.Api.Data;
 using Alafe.Api.DTOs.Auth;
@@ -31,8 +32,7 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
         var telefonoPais = await db.Paises.AsNoTracking().SingleOrDefaultAsync(x => x.Codigo == telefonoPaisCodigo, ct)
             ?? throw new KeyNotFoundException("El país del teléfono no existe.");
         if (!telefonoPais.Activo) throw new ArgumentException("El país del teléfono no está activo.");
-        var telefono = new string(request.Telefono.Where(char.IsDigit).ToArray());
-        if (telefono.Length is < 10 or > 15) throw new ArgumentException("El teléfono debe contener entre 10 y 15 dígitos.");
+        var telefono = ContactPhoneRules.NormalizeRequired(request.Telefono);
 
         var zona = string.IsNullOrWhiteSpace(request.ZonaHoraria) ? "America/Matamoros" : request.ZonaHoraria.Trim();
         if (!string.IsNullOrWhiteSpace(request.ZonaHoraria) && !TimeZoneInfo.TryFindSystemTimeZoneById(zona, out _))

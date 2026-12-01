@@ -70,78 +70,25 @@ public sealed class MovimientoService(
             if (!evento.RowVersion.SequenceEqual(expectedVersion)) throw EventConcurrencyConflict();
         }
 
-        var tipo = request.Tipo?.Trim();
-        var concepto = request.Concepto?.Trim();
-        var metodo = request.MetodoPago?.Trim();
-        if (tipo is not ("Pago" or "Devolucion"))
-            throw Invalid("El tipo debe ser 'Pago' o 'Devolucion'.", "TIPO_MOVIMIENTO_INVALIDO");
-        if (tipo == "Pago" && concepto is not ("Anticipo" or "Abono" or "Liquidacion" or "HorasExtra") ||
-            tipo == "Devolucion" && concepto != "Devolucion")
-            throw Invalid("El concepto no corresponde al tipo de movimiento.", "CONCEPTO_MOVIMIENTO_INVALIDO");
-        if (metodo is not ("Efectivo" or "Transferencia"))
-            throw Invalid("El método de pago debe ser 'Efectivo' o 'Transferencia'.", "METODO_PAGO_INVALIDO");
-        MoneyRules.Amount(request.MontoOriginal, nameof(request.MontoOriginal));
-        MoneyRules.ExchangeRate(request.TipoCambio, nameof(request.TipoCambio));
-        if (request.MontoOriginal <= 0)
-            throw Invalid("El monto original debe ser mayor que cero.", "MONTO_INVALIDO");
+        var (tipo, concepto, metodo) = PaymentRules.NormalizeMovement(request.Tipo, request.Concepto, request.MetodoPago);
+        PaymentRules.ValidateMovementAmounts(request.MontoOriginal, request.TipoCambio);
         if (request.Referencia?.Length > 100 || request.Notas?.Length > 300)
             throw Invalid("La referencia admite hasta 100 caracteres y las notas hasta 300.", "LONGITUD_MOVIMIENTO_INVALIDA");
 
-        var monedaCodigo = request.MonedaCodigo?.Trim().ToUpperInvariant();
+        var monedaCodigo = PaymentRules.NormalizeCurrency(request.MonedaCodigo);
         if (string.IsNullOrWhiteSpace(monedaCodigo) || monedaCodigo.Length != 3 ||
             !await db.Monedas.AnyAsync(m => m.Codigo == monedaCodigo && m.Activo && m.HabilitadaEnMovimiento, ct))
             throw Invalid("La moneda debe estar activa y habilitada para movimientos.", "MONEDA_INVALIDA", new { monedaCodigo });
 
-        decimal tipoCambio;
-        decimal montoEquivalente;
-        try
-        {
-            var conversion = CurrencyConversion.Convertir(request.MontoOriginal, monedaCodigo, evento.MonedaCodigo, request.TipoCambio);
-            tipoCambio = conversion.TipoCambio;
-            montoEquivalente = MoneyRules.Amount(conversion.MontoEquivalente, "MontoEquivalente");
-        }
-        catch (OverflowException) { throw Invalid("El monto convertido excede el rango permitido.", "MONTO_INVALIDO"); }
-        if (montoEquivalente <= 0)
-            throw Invalid("El monto equivalente debe ser mayor que cero.", "MONTO_INVALIDO");
+        var (tipoCambio, montoEquivalente) = PaymentRules.ConvertMovement(request.MontoOriginal, monedaCodigo!, evento.MonedaCodigo, request.TipoCambio);
 
         var nowUtc = DateTime.UtcNow.TruncateToSeconds();
-        var zone = timeHelper.ResolverZona(evento.ZonaHorariaIana);
-        DateTime fechaLocal;
-        DateTime fechaUtc;
-        if (request.FechaPagoLocal is null)
-        {
-            fechaUtc = nowUtc;
-            fechaLocal = DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(nowUtc, zone).TruncateToSeconds(), DateTimeKind.Unspecified);
-        }
-        else
-        {
-            fechaLocal = DateTime.SpecifyKind(request.FechaPagoLocal.Value.TruncateToSeconds(), DateTimeKind.Unspecified);
-            var fechaActualLocal = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, zone).Date;
-            if (fechaLocal.Date > fechaActualLocal)
-                throw Invalid("La fecha del pago no puede ser posterior al día actual en la zona del evento.",
-                    "FECHA_PAGO_FUTURA", new { fechaPagoLocal = fechaLocal, fechaActualLocal });
-            fechaUtc = timeHelper.ConvertirFechaHoraLocal(evento.ZonaHorariaIana, fechaLocal,
-                "fechaPagoLocal", request.FechaPagoAmbiguityPreference);
-        }
+        var (fechaLocal, fechaUtc) = PaymentRules.PaymentDate(request.FechaPagoLocal, nowUtc, evento.ZonaHorariaIana,
+            "fechaPagoLocal", request.FechaPagoAmbiguityPreference, timeHelper, isAdvance: false);
 
-        if (tipo == "Pago")
-        {
-            if (evento.Estado == Evento.Cancelado)
-                throw Invalid("No se pueden registrar pagos para un evento cancelado.", "EVENTO_CANCELADO_NO_ACEPTA_PAGOS");
-            if (evento.MontoPagado + montoEquivalente > evento.MontoTotal)
-            {
-                var saldo = evento.MontoTotal - evento.MontoPagado;
-                throw Invalid("El monto excede el saldo pendiente del evento.", "MONTO_EXCEDE_SALDO", new { saldoPendiente = saldo });
-            }
-            if (evento.Estado == Evento.Pendiente) evento.Estado = Evento.Confirmado;
-        }
-        else
-        {
-            if (evento.Estado is not (Evento.Confirmado or Evento.Cancelado))
-                throw Invalid("Las devoluciones solo se permiten en eventos confirmados o cancelados.", "DEVOLUCION_ESTADO_INVALIDO");
-            if (montoEquivalente > evento.MontoPagado)
-                throw Invalid("La devolución excede el monto pagado.", "DEVOLUCION_EXCEDE_PAGADO", new { montoPagado = evento.MontoPagado });
-        }
+        EventStatePolicy.ValidateMovementState(tipo, evento.Estado);
+        PaymentRules.ValidateMovementLimit(tipo, montoEquivalente, evento.MontoPagado, evento.MontoTotal);
+        evento.Estado = EventStatePolicy.AfterPayment(tipo, evento.Estado);
 
         var movimiento = new Movimiento
         {
@@ -159,8 +106,7 @@ public sealed class MovimientoService(
         {
             await db.SaveChangesAsync(ct);
             evento.MontoPagado = await CalculatePaidAsync(ownerId, evento.Id, ct);
-            if (evento.Estado == Evento.Confirmado && evento.MontoPagado == 0 && evento.Agenda.ExigirAnticipoParaConfirmar)
-                evento.Estado = Evento.Pendiente;
+            evento.Estado = EventStatePolicy.AfterBalanceChange(evento.Estado, evento.MontoPagado, evento.Agenda.ExigirAnticipoParaConfirmar);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
@@ -211,8 +157,8 @@ public sealed class MovimientoService(
         movimiento.AnuladoPorUsuarioId = userId;
         movimiento.MotivoAnulacion = motivo;
         evento.MontoPagado = nuevoMontoPagado;
-        if (evento.Estado == Evento.Confirmado && nuevoMontoPagado == 0 && evento.Agenda!.ExigirAnticipoParaConfirmar)
-            evento.Estado = Evento.Pendiente;
+        evento.Estado = EventStatePolicy.AfterBalanceChange(evento.Estado, nuevoMontoPagado,
+            evento.Estado == Evento.Confirmado && nuevoMontoPagado == 0 && evento.Agenda!.ExigirAnticipoParaConfirmar);
         evento.ActualizadoPorUsuarioId = userId;
         evento.FechaActualizacion = nowUtc;
 
