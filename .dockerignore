@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/bin
+**/obj
+frontend/dist
+backend/appsettings.*.json
+docker-compose*.yml
+graphify-out
+*.patch
+*.jpeg
+*.txt
+**/.env
+**/.env.*
