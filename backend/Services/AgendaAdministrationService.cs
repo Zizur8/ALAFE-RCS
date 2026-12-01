@@ -36,6 +36,7 @@ public sealed class AgendaAdministrationService(AlafeDbContext db, ICurrentUserS
         {
             PropietarioId = ownerId,
             Nombre = normalized.Nombre,
+            NombreComercial = normalized.Nombre,
             MonedaCodigo = normalized.MonedaCodigo,
             ZonaHoraria = normalized.ZonaHoraria,
             NombreEventoDefault = normalized.NombreEventoDefault,
@@ -82,6 +83,7 @@ public sealed class AgendaAdministrationService(AlafeDbContext db, ICurrentUserS
         if (!agenda.Activo && request.Activo) await EnsureAgendaCapacityAsync(ownerId, cancellationToken);
 
         agenda.Nombre = normalized.Nombre;
+        agenda.NombreComercial = normalized.Nombre;
         agenda.MonedaCodigo = normalized.MonedaCodigo;
         agenda.ZonaHoraria = normalized.ZonaHoraria;
         agenda.NombreEventoDefault = normalized.NombreEventoDefault;

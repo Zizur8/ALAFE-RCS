@@ -78,7 +78,8 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
         user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
         db.Usuarios.Add(user);
         await db.SaveChangesAsync(ct);
-        var agenda = new Agenda { PropietarioId = owner.Id, Nombre = request.NombreAgenda.Trim(), MonedaCodigo = monedaCodigo,
+        var nombreAgenda = request.NombreAgenda.Trim();
+        var agenda = new Agenda { PropietarioId = owner.Id, Nombre = nombreAgenda, NombreComercial = nombreAgenda, MonedaCodigo = monedaCodigo,
             ZonaHoraria = zona, NombreEventoDefault = string.IsNullOrWhiteSpace(request.NombreEventoDefault) ? "Evento" : request.NombreEventoDefault.Trim(),
             Activo = true, FechaCreacion = now };
         agenda.HorariosDefault = AgendaHorarioDefault.CrearDefaults(agenda);

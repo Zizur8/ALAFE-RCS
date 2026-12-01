@@ -31,10 +31,11 @@ public sealed class ActualizarAgendaHorarioDefaultRequest
 
 public sealed class ActualizarConfiguracionOperativaAgendaRequest
 {
+    public string? Nombre { get; init; }
     public string? TelefonoPaisCodigo { get; init; }
     public string? TelefonoContacto { get; init; }
     public string? DireccionNegocio { get; init; }
-    [StringLength(150)] public string? NombreComercial { get; init; }
+    public string? NombreComercial { get; init; }
     public string? NombreEventoDefault { get; init; }
     public string MonedaCodigo { get; init; } = "";
     public string ZonaHoraria { get; init; } = "";

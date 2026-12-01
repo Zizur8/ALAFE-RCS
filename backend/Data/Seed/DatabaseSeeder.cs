@@ -38,7 +38,7 @@ public sealed class DatabaseSeeder(AlafeDbContext db, IPasswordHasher<Usuario> h
         user.PasswordHash = hasher.HashPassword(user,"Admin123!");
         db.Usuarios.Add(user);
         await db.SaveChangesAsync(cancellationToken);
-        var agenda = new Agenda { PropietarioId=owner.Id, Nombre="Alberca Las Palmas", MonedaCodigo="MXN", ZonaHoraria="America/Matamoros", NombreEventoDefault="Evento", MostrarNotaGeneral=true, NotaGeneral="Bienvenidos a Alberca Las Palmas.", NotaGeneralActualizadaEn=DateTime.UtcNow, NotaGeneralUsuarioId=user.Id, HoraAperturaDefault=new TimeSpan(9,0,0), HoraCierreDefault=new TimeSpan(22,0,0), Activo=true, FechaCreacion=DateTime.UtcNow };
+        var agenda = new Agenda { PropietarioId=owner.Id, Nombre="Alberca Las Palmas", NombreComercial="Alberca Las Palmas", MonedaCodigo="MXN", ZonaHoraria="America/Matamoros", NombreEventoDefault="Evento", MostrarNotaGeneral=true, NotaGeneral="Bienvenidos a Alberca Las Palmas.", NotaGeneralActualizadaEn=DateTime.UtcNow, NotaGeneralUsuarioId=user.Id, HoraAperturaDefault=new TimeSpan(9,0,0), HoraCierreDefault=new TimeSpan(22,0,0), Activo=true, FechaCreacion=DateTime.UtcNow };
         agenda.HorariosDefault = AgendaHorarioDefault.CrearDefaults(agenda);
         db.Agendas.Add(agenda);
         await db.SaveChangesAsync(cancellationToken);
