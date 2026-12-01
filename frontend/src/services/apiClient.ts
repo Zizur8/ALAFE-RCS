@@ -2,6 +2,7 @@ const API_URL = (import.meta.env.VITE_API_BASE_URL ?? import.meta.env.VITE_API_U
   ?? `http://${window.location.hostname}:5000`).replace(/\/$/, '')
 const REFRESH_PATH = '/api/auth/refresh'
 
+let sessionEpoch = 0
 let accessToken: string | null = null
 let refreshInFlight: Promise<string | null> | null = null
 let authFailureHandler: (() => void) | null = null
@@ -11,10 +12,13 @@ export function getAccessToken(): string | null {
 }
 
 export function setAccessToken(token: string): void {
+  sessionEpoch++
   accessToken = token
 }
 
 export function clearAccessToken(): void {
+  sessionEpoch++
+  refreshInFlight = null
   accessToken = null
 }
 
@@ -92,37 +96,64 @@ function isAuthEndpoint(endpoint: string): boolean {
 export function refreshAccessToken(): Promise<string | null> {
   if (refreshInFlight) return refreshInFlight
 
-  refreshInFlight = (async () => {
-    let response: Response
+  const epoch = sessionEpoch
+  const refresh = async (): Promise<string | null> => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (epoch !== sessionEpoch) return null
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), 10_000)
+      let response: Response
+      try {
+        response = await fetch(`${API_URL}${REFRESH_PATH}`, {
+          method: 'POST', credentials: 'include', signal: controller.signal,
+        })
+        if (epoch !== sessionEpoch) return null
+        if (response.status === 401) {
+          clearAccessToken()
+          authFailureHandler?.()
+          return null
+        }
+        if (!response.ok) {
+          const error = await parseError(response)
+          if (attempt === 0 && error.statusCode === 409 && error.code === 'REFRESH_CONCURRENT_ROTATION') {
+            await new Promise((resolve) => setTimeout(resolve, 250))
+            continue
+          }
+          throw error
+        }
+        const result = await response.json() as AccessTokenResponse
+        if (epoch !== sessionEpoch) return null
+        accessToken = result.accessToken
+        return result.accessToken
+      } catch (error) {
+        if (error instanceof TypeError) {
+          throw new ApiError('No fue posible conectar con el servidor. Verifica tu conexión e inténtalo de nuevo.', 0, { code: 'NETWORK_ERROR' })
+        }
+        throw error
+      } finally {
+        clearTimeout(timeout)
+      }
+    }
+    return null
+  }
+
+  const promise = (async () => {
+    if (typeof navigator === 'undefined' || typeof navigator.locks?.request !== 'function') return refresh()
+    let entered = false
     try {
-      response = await fetch(`${API_URL}${REFRESH_PATH}`, {
-        method: 'POST',
-        credentials: 'include',
+      return await navigator.locks.request('alafe_auth_refresh', { mode: 'exclusive' }, () => {
+        entered = true
+        return refresh()
       })
     } catch (error) {
-      if (error instanceof TypeError) {
-        throw new ApiError('No fue posible conectar con el servidor. Verifica tu conexión e inténtalo de nuevo.', 0, {
-          code: 'NETWORK_ERROR',
-        })
-      }
+      if (!entered && error instanceof Error && (error.name === 'SecurityError' || error.name === 'NotSupportedError')) return refresh()
       throw error
     }
-    if (!response.ok) {
-      if (response.status === 401) {
-        clearAccessToken()
-        authFailureHandler?.()
-        return null
-      }
-      throw await parseError(response)
-    }
-
-    const result = await response.json() as AccessTokenResponse
-    setAccessToken(result.accessToken)
-    return result.accessToken
   })().finally(() => {
-    refreshInFlight = null
+    if (refreshInFlight === promise) refreshInFlight = null
   })
-  return refreshInFlight
+  refreshInFlight = promise
+  return promise
 }
 
 async function send<T>(endpoint: string, options: ApiRequestOptions, token: string | null): Promise<T> {

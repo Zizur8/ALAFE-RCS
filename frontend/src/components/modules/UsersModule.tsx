@@ -14,9 +14,11 @@ import {
   cambiarPasswordUsuario,
   createUsuario,
   getAgendasAsignables,
+  getRolesAsignables,
   getUsuarios,
   updateUsuario,
   type AgendaAsignable,
+  type RolAsignableDto,
   type UsuarioDto,
 } from '../../features/usuarios/usuariosService'
 import { Badge, StatCard } from './ModuleUi'
@@ -66,6 +68,7 @@ export default function UsersModule() {
     canUsers && !canRoles ? 'usuarios' : canRoles && !canUsers ? 'roles' : selectedTab
   const [users, setUsers] = useState<UsuarioDto[]>([])
   const [roles, setRoles] = useState<RolDto[]>([])
+  const [rolesAsignables, setRolesAsignables] = useState<RolAsignableDto[]>([])
   const [permissions, setPermissions] = useState<PermisoDto[]>([])
   const [userStats, setUserStats] = useState({ totalUsuarios: 0, activos: 0, inactivos: 0 })
   const [currentPage, setCurrentPage] = useState(1)
@@ -119,6 +122,7 @@ export default function UsersModule() {
           )
         }
         if (canUsers) {
+          tasks.push(getRolesAsignables().then((data) => { if (alive) setRolesAsignables(data) }))
           tasks.push(
             getPaises().then((data) => {
               if (alive) setCountries(data)
@@ -170,9 +174,7 @@ export default function UsersModule() {
     }
   }, [canUsers, tab, currentPage, appliedSearch, status, roleFilter, queryVersion])
 
-  const availableRoles = canRoles
-    ? roles.filter((role) => role.activo)
-    : [...new Map(users.map((item) => [item.rolId, { id: item.rolId, nombre: item.rolNombre }])).values()]
+  const availableRoles = rolesAsignables
 
   const groupedPermissions = useMemo(() => groupPermissions(permissions, roleDraft.permisoClaves), [permissions, roleDraft.permisoClaves])
   const readOnlyRole = Boolean(roles.find((role) => role.id === roleDraft.id)?.esSistema)
@@ -331,6 +333,7 @@ export default function UsersModule() {
       if (roleDraft.id) await updateRol(roleDraft.id, { ...base, activo: roleDraft.activo })
       else await createRol(base)
       setRoles(await getRoles())
+      if (canUsers) setRolesAsignables(await getRolesAsignables())
       await refreshUser()
       setRoleDialog(false)
       setNotice('Rol guardado.')
@@ -348,6 +351,7 @@ export default function UsersModule() {
     try {
       await deleteRol(role.id)
       setRoles(await getRoles())
+      if (canUsers) setRolesAsignables(await getRolesAsignables())
       setNotice('Rol eliminado.')
     } catch (reason) {
       setError(messageOf(reason))
@@ -765,14 +769,17 @@ export default function UsersModule() {
                         }
                       >
                         <option value="">Selecciona un rol</option>
-                        {availableRoles.map((role) => (
+                        {editingUser && (editingUser.esPropietario || !availableRoles.some((role) => role.id === editingUser.rolId)) && (
+                          <option value={editingUser.rolId} disabled>{editingUser.rolNombre} (actual)</option>
+                        )}
+                        {!editingUser?.esPropietario && availableRoles.map((role) => (
                           <option key={role.id} value={role.id}>
                             {role.nombre}
                           </option>
                         ))}
                       </select>
                       {!availableRoles.length && (
-                        <small>Para asignar un rol se requiere un administrador de permisos.</small>
+                        <small>No hay roles asignables disponibles.</small>
                       )}
                     </label>
                   </div>

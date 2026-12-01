@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { ApiError, api, clearAccessToken, refreshAccessToken, setAccessToken, setAuthFailureHandler, type AccessTokenResponse } from '../services/apiClient'
+import { ApiError, api, clearAccessToken, getAccessToken, refreshAccessToken, setAccessToken, setAuthFailureHandler, type AccessTokenResponse } from '../services/apiClient'
 import { registerOwner as registerOwnerRequest, type RegisterOwnerRequest } from '../features/auth/authService'
 
 export interface AuthUser {
@@ -113,6 +113,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(async (cerrarTodasLasSesiones = false) => {
+    const token = getAccessToken()
+    clearAccessToken()
+    if (token) setAccessToken(token)
     try {
       try {
         await api.post<void>('/api/auth/logout', { cerrarTodasLasSesiones })
