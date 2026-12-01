@@ -1,3 +1,4 @@
+using Alafe.Api.Services.Rules;
 using System.Data;
 using Alafe.Api.Common;
 using Alafe.Api.Data;
@@ -61,11 +62,30 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
             pagina > 1, pagina < totalPaginas, estadisticas);
     }
 
+    public async Task<IReadOnlyList<RolAsignableDto>> GetRolesAsignablesAsync(CancellationToken ct = default)
+    {
+        var ownerId = OwnerId;
+        var roles = db.Roles.AsNoTracking().ForOwner(ownerId).Where(role => role.Activo)
+            .OrderBy(role => role.Nombre).ThenBy(role => role.Id);
+        if (currentUser.EsPropietario)
+            return await roles.Select(role => new RolAsignableDto(role.Id, role.Nombre)).ToListAsync(ct);
+
+        var actorPermissions = await PermissionAssignmentPolicy.GetActorPermissionsAsync(db, currentUser, ownerId, ct);
+        var candidates = await roles.Select(role => new
+        {
+            role.Id,
+            role.Nombre,
+            Permisos = role.RolPermisos.Select(permission => permission.Permiso!.Clave).ToList()
+        }).ToListAsync(ct);
+        return candidates.Where(role => PermissionAssignmentPolicy.IsSubset(role.Permisos, actorPermissions))
+            .Select(role => new RolAsignableDto(role.Id, role.Nombre)).ToList();
+    }
+
     public async Task<UsuarioDto> CreateUsuarioAsync(CrearUsuarioRequest request, CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
         var correo = request.Correo.Trim().ToLowerInvariant();
-        var phone = NormalizePhone(request.Telefono);
+        var phone = ContactPhoneRules.NormalizeRequired(request.Telefono);
         var phoneCountry = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
         await db.EnsurePhoneCountryAsync(phoneCountry, cancellationToken);
         await ValidateRoleAsync(ownerId, request.RolId, cancellationToken);
@@ -100,7 +120,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         await EnsureCanManageUserAsync(ownerId, user, cancellationToken);
         if (user.EsPropietario && (user.RolId != request.RolId || !request.Activo))
             throw new ForbiddenException("No se puede cambiar el rol ni desactivar al titular del espacio de trabajo.");
-        var phone = NormalizePhone(request.Telefono);
+        var phone = ContactPhoneRules.NormalizeRequired(request.Telefono);
         var phoneCountry = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
         await db.EnsurePhoneCountryAsync(phoneCountry, cancellationToken);
         await ValidateRoleAsync(ownerId, request.RolId, cancellationToken);
@@ -172,8 +192,8 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
 
         if (currentUser.EsPropietario) return;
 
-        var actorPermissions = await GetActorPermissionsAsync(ownerId, ct);
-        if (rolePermissions.Any(permission => !actorPermissions.Contains(permission)))
+        var actorPermissions = await PermissionAssignmentPolicy.GetActorPermissionsAsync(db, currentUser, ownerId, ct);
+        if (!PermissionAssignmentPolicy.IsSubset(rolePermissions, actorPermissions))
             throw new ForbiddenException("No puedes asignar un rol con permisos que no tienes.");
     }
 
@@ -184,24 +204,13 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
             throw new ForbiddenException("Solo el titular puede modificar su propia cuenta.");
 
         // Comprobar el rol actual también impide degradar o desactivar cuentas superiores.
-        var actorPermissions = await GetActorPermissionsAsync(ownerId, ct);
+        var actorPermissions = await PermissionAssignmentPolicy.GetActorPermissionsAsync(db, currentUser, ownerId, ct);
         var targetPermissions = await db.Roles.AsNoTracking().ForOwner(ownerId)
             .Where(role => role.Id == target.RolId)
             .SelectMany(role => role.RolPermisos)
             .Select(permission => permission.Permiso!.Clave).ToListAsync(ct);
-        if (targetPermissions.Any(permission => !actorPermissions.Contains(permission)))
+        if (!PermissionAssignmentPolicy.IsSubset(targetPermissions, actorPermissions))
             throw new ForbiddenException("No puedes administrar un usuario con permisos que no tienes.");
-    }
-
-    private async Task<HashSet<string>> GetActorPermissionsAsync(int ownerId, CancellationToken ct)
-    {
-        var actorRoleId = currentUser.RolId
-            ?? throw new UnauthorizedAccessException("La sesión no contiene un rol válido.");
-        return await db.Roles.AsNoTracking().ForOwner(ownerId)
-            .Where(role => role.Id == actorRoleId && role.Activo)
-            .SelectMany(role => role.RolPermisos)
-            .Select(permission => permission.Permiso!.Clave)
-            .ToHashSetAsync(ct);
     }
 
     private async Task<List<int>> ValidateAgendasAsync(int ownerId, IReadOnlyList<int>? requestedIds, CancellationToken ct)
@@ -233,10 +242,4 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         user.UltimoAcceso, user.UsuarioAgendas.Where(ua => ua.Agenda is not null)
             .Select(ua => new AgendaResumenDto(ua.Agenda!.Id, ua.Agenda.Nombre)).OrderBy(a => a.Nombre).ToArray());
 
-    private static string NormalizePhone(string value)
-    {
-        var normalized = new string(value.Where(char.IsDigit).ToArray());
-        if (normalized.Length is < 10 or > 15) throw new ArgumentException("El teléfono debe contener entre 10 y 15 dígitos.");
-        return normalized;
-    }
 }

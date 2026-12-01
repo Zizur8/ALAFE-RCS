@@ -12,6 +12,10 @@ namespace Alafe.Api.Controllers;
 [RequirePermission("usuarios.administrar")]
 public sealed class UsuariosController(IUsuarioService usuarios) : ControllerBase
 {
+    [HttpGet("roles-asignables")]
+    public async Task<ActionResult<IReadOnlyList<RolAsignableDto>>> GetRolesAsignables(CancellationToken ct) =>
+        Ok(await usuarios.GetRolesAsignablesAsync(ct));
+
     [HttpGet]
     public async Task<ActionResult<UsuariosPaginadosDto>> GetUsuarios(
         [FromQuery] int pagina = 1,

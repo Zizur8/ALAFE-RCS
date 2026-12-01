@@ -3,6 +3,7 @@ using Alafe.Api.Data.Seed;
 using Alafe.Api.Models;
 using Alafe.Api.Security;
 using Alafe.Api.Services;
+using Alafe.Api.Services.Queries;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -26,8 +27,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICatalogoService, CatalogoService>();
         services.AddScoped<IRolService, RolService>();
         services.AddScoped<IUsuarioService, UsuarioService>();
+        services.AddScoped<ClientActivityQuery>();
         services.AddScoped<IClienteService, ClienteService>();
         services.AddScoped<IConfiguracionService, ConfiguracionService>();
+        services.AddScoped<IAgendaAdministrationService, AgendaAdministrationService>();
         services.AddSingleton<EventoTimeZoneHelper>();
         services.AddScoped<IEventoService, EventoService>();
         services.AddScoped<IMovimientoService, MovimientoService>();

@@ -10,7 +10,4 @@ public interface IConfiguracionService
     Task<ConfiguracionOperativaAgendaDto> UpdateConfiguracionAgendaAsync(int agendaId, ActualizarConfiguracionOperativaAgendaRequest request, CancellationToken cancellationToken = default);
     Task<ConfiguracionGeneralDto> GetGeneralAsync(CancellationToken cancellationToken = default);
     Task<ConfiguracionGeneralDto> UpdateGeneralAsync(ActualizarConfiguracionGeneralRequest request, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<AgendaConfigDto>> GetAgendasAsync(CancellationToken cancellationToken = default);
-    Task<AgendaConfigDto> CreateAgendaAsync(GuardarAgendaRequest request, CancellationToken cancellationToken = default);
-    Task<AgendaConfigDto> UpdateAgendaAsync(int agendaId, GuardarAgendaRequest request, CancellationToken cancellationToken = default);
 }
