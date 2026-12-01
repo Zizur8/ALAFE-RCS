@@ -93,8 +93,32 @@ public sealed class ConfiguracionService(AlafeDbContext db, ICurrentUserService 
             throw new ArgumentException("NombreEventoDefault es obligatorio.");
         if (defaultEventName.Length > 150)
             throw new ArgumentException("NombreEventoDefault no puede superar 150 caracteres.");
-        if (request.NombreComercial?.Length > 150) throw new ArgumentException("NombreComercial no puede superar 150 caracteres.");
-        a.NombreComercial = Clean(request.NombreComercial);
+        if (request.Nombre is not null)
+        {
+            var nombreNormalizado = request.Nombre.Trim();
+            if (nombreNormalizado.Length is < 2 or > 150)
+                throw new UnprocessableEntityException("El nombre de la agenda debe tener entre 2 y 150 caracteres.");
+
+            if (!string.Equals(a.Nombre, nombreNormalizado, StringComparison.Ordinal))
+            {
+                if (!currentUser.EsPropietario)
+                {
+                    var permissions = await PermissionAssignmentPolicy.GetActorPermissionsAsync(db, currentUser, OwnerId, cancellationToken);
+                    if (!permissions.Contains("agendas.administrar"))
+                        throw new ForbiddenException("No tienes permiso para renombrar la agenda.");
+                }
+                if (await db.Agendas.AsNoTracking().ForOwner(OwnerId)
+                    .AnyAsync(x => x.Id != a.Id && x.Nombre == nombreNormalizado, cancellationToken))
+                    throw new ConflictException("Ya existe una agenda con ese nombre en este espacio de trabajo.");
+            }
+            a.Nombre = nombreNormalizado;
+            a.NombreComercial = nombreNormalizado;
+        }
+        else
+        {
+            if (request.NombreComercial?.Length > 150) throw new ArgumentException("NombreComercial no puede superar 150 caracteres.");
+            a.NombreComercial = Clean(request.NombreComercial);
+        }
         a.NombreEventoDefault = defaultEventName;
         a.MonedaCodigo = currency;
         a.ZonaHoraria = zone;
