@@ -21,6 +21,13 @@ builder.Services.AddAlafeJwtAuthentication(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
+if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS"))
+    && int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var port)
+    && port is >= 1 and <= 65535)
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+}
+
 var app = builder.Build();
 
 app.UseForwardedHeaders();
@@ -40,10 +47,13 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-if (!app.Environment.IsDevelopment())
-{
-    app.UseHttpsRedirection();
-}
+app.UseWhen(
+    context => !app.Environment.IsDevelopment()
+        && !context.Request.Path.Equals("/api/health", StringComparison.OrdinalIgnoreCase),
+    branch => branch.UseHttpsRedirection());
+
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 app.UseRouting();
 app.UseCors(CorsExtensions.PolicyName);
@@ -53,5 +63,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapFallback("/api/{**slug}", () => Results.NotFound());
+app.MapFallbackToFile("index.html");
 
 app.Run();
