@@ -1,4 +1,5 @@
 using System.Data;
+using Alafe.Api.Services.Queries;
 using Alafe.Api.Common;
 using Alafe.Api.Data;
 using Alafe.Api.Data.Extensions;
@@ -11,10 +12,28 @@ using Microsoft.EntityFrameworkCore;
 namespace Alafe.Api.Services;
 
 public sealed class ClienteService(AlafeDbContext db, ICurrentUserService currentUser,
-    IAgendaAccessService agendaAccess) : IClienteService
+    IAgendaAccessService agendaAccess, ClientActivityQuery activityQuery) : IClienteService
 {
     private static readonly HashSet<string> Tonos = new(StringComparer.OrdinalIgnoreCase) { "accent", "success", "warning", "danger", "info", "neutral" };
     private int OwnerId => currentUser.PropietarioId ?? throw new UnauthorizedAccessException("La sesión no contiene un propietario válido.");
+
+    private sealed record ClientRow(Cliente Cliente, List<EtiquetaResumenDto> Etiquetas);
+
+    private static System.Linq.Expressions.Expression<Func<Cliente, ClientRow>> ClientProjection(int ownerId) =>
+        c => new ClientRow(c, c.ClienteEtiquetas
+            .Where(ce => ce.Etiqueta != null && ce.Etiqueta.PropietarioId == ownerId)
+            .Select(ce => new EtiquetaResumenDto(ce.Etiqueta!.Id, ce.Etiqueta.Nombre, ce.Etiqueta.Tono)).ToList());
+
+    public async Task<IReadOnlyList<ClienteOptionDto>> GetOpcionesAsync(string? busqueda, bool soloActivos, int limite, CancellationToken ct = default)
+    {
+        var query = db.Clientes.AsNoTracking().ForOwner(OwnerId);
+        if (soloActivos) query = query.Where(c => c.Activo);
+        var term = busqueda?.Trim();
+        if (!string.IsNullOrEmpty(term))
+            query = query.Where(c => c.NombreCompleto.Contains(term) || c.Telefono.Contains(term));
+        return await query.OrderBy(c => c.NombreCompleto).ThenBy(c => c.Id).Take(limite)
+            .Select(c => new ClienteOptionDto(c.Id, c.NombreCompleto, c.Telefono, c.Activo)).ToListAsync(ct);
+    }
 
     public async Task<ClientesPaginadosDto> GetClientesAsync(int pagina, int tamanoPagina, string? busqueda, bool? activo, int? etiquetaId, CancellationToken ct = default)
     {
@@ -32,9 +51,9 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
         pagina = totalPaginas == 0 ? 1 : Math.Min(pagina, totalPaginas);
         var page = await query.OrderByDescending(c => c.Activo).ThenBy(c => c.NombreCompleto).ThenBy(c => c.Id)
             .Skip((pagina - 1) * tamanoPagina).Take(tamanoPagina)
-            .Select(c => new { Cliente = c, Etiquetas = c.ClienteEtiquetas.Where(ce => ce.Etiqueta != null && ce.Etiqueta.PropietarioId == ownerId).Select(ce => new EtiquetaResumenDto(ce.Etiqueta!.Id, ce.Etiqueta.Nombre, ce.Etiqueta.Tono)).ToList() })
+            .Select(ClientProjection(ownerId))
             .ToListAsync(ct);
-        var activity = await GetActivityAsync(ownerId, page.Select(x => x.Cliente.Id).ToArray(), ct);
+        var activity = await activityQuery.GetActivityAsync(ownerId, page.Select(x => x.Cliente.Id).ToArray(), ct);
         var items = page.Select(x => ToDto(x.Cliente, x.Etiquetas, activity)).ToArray();
         return new ClientesPaginadosDto(items, pagina, tamanoPagina, totalItems, totalPaginas, pagina > 1, pagina < totalPaginas, estadisticas);
     }
@@ -161,39 +180,13 @@ public sealed class ClienteService(AlafeDbContext db, ICurrentUserService curren
     private async Task<ClienteDto> GetClienteDtoAsync(int ownerId, int id, CancellationToken ct)
     {
         var row = await db.Clientes.AsNoTracking().ForOwner(ownerId).Where(c => c.Id == id)
-            .Select(c => new { Cliente = c, Etiquetas = c.ClienteEtiquetas.Where(ce => ce.Etiqueta != null && ce.Etiqueta.PropietarioId == ownerId).Select(ce => new EtiquetaResumenDto(ce.Etiqueta!.Id, ce.Etiqueta.Nombre, ce.Etiqueta.Tono)).ToList() }).SingleOrDefaultAsync(ct)
+            .Select(ClientProjection(ownerId)).SingleOrDefaultAsync(ct)
             ?? throw new KeyNotFoundException("El cliente no existe en este espacio de trabajo.");
-        var activity = await GetActivityAsync(ownerId, [id], ct);
+        var activity = await activityQuery.GetActivityAsync(ownerId, [id], ct);
         return ToDto(row.Cliente, row.Etiquetas, activity);
     }
 
-    private sealed record ClientActivity(int Total, DateTime? Last, IReadOnlyList<AgendaResumenDto> Agendas, IReadOnlyList<SaldoPorMonedaDto> Balances, bool HasEvents);
-
-    private async Task<Dictionary<int, ClientActivity>> GetActivityAsync(int ownerId, int[] ids, CancellationToken ct)
-    {
-        if (ids.Length == 0) return [];
-        var owned = db.Eventos.AsNoTracking().ForOwner(ownerId).Where(e => e.ClienteId != null && ids.Contains(e.ClienteId.Value));
-        var accessibleIds = agendaAccess.QueryAccessibleAgendas().Select(a => a.Id);
-        var visible = owned.Where(e => accessibleIds.Contains(e.AgendaId));
-        var totals = await visible.GroupBy(e => e.ClienteId!.Value).Select(g => new {
-            Id = g.Key, Total = g.Count(), Last = g.Max(e => (DateTime?)e.FechaInicioUtc),
-            LastActive = g.Max(e => e.Estado != Evento.Cancelado ? (DateTime?)e.FechaInicioUtc : null)
-        }).ToListAsync(ct);
-        var agendas = await visible.Select(e => new { Id = e.ClienteId!.Value, AgendaId = e.AgendaId, Nombre = e.Agenda!.Nombre }).Distinct().ToListAsync(ct);
-        var balances = await visible.Where(e => e.Estado != Evento.Cancelado)
-            .GroupBy(e => new { Id = e.ClienteId!.Value, Moneda = e.MonedaCodigo })
-            .Select(g => new { g.Key.Id, g.Key.Moneda, Monto = g.Sum(e => e.MontoTotal > e.MontoPagado ? e.MontoTotal - e.MontoPagado : 0m) })
-            .Where(x => x.Monto > 0m).ToListAsync(ct);
-        var withEvents = (await owned.Select(e => e.ClienteId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
-        return ids.ToDictionary(id => id, id => {
-            var total = totals.FirstOrDefault(x => x.Id == id);
-            return new ClientActivity(total?.Total ?? 0, total?.LastActive ?? total?.Last,
-                agendas.Where(x => x.Id == id).OrderBy(x => x.Nombre, StringComparer.CurrentCulture).ThenBy(x => x.AgendaId).Select(x => new AgendaResumenDto(x.AgendaId, x.Nombre)).ToArray(),
-                balances.Where(x => x.Id == id).OrderBy(x => x.Moneda, StringComparer.Ordinal).Select(x => new SaldoPorMonedaDto(x.Moneda, x.Monto)).ToArray(), withEvents.Contains(id));
-        });
-    }
-
-    private static ClienteDto ToDto(Cliente c, IReadOnlyList<EtiquetaResumenDto> tags, Dictionary<int, ClientActivity> activity)
+    private static ClienteDto ToDto(Cliente c, IReadOnlyList<EtiquetaResumenDto> tags, Dictionary<int, ClientActivityQuery.ClientActivity> activity)
     {
         var a = activity[c.Id];
         // Se conserva la suma legada (0 sin saldos y el monto exacto con una moneda).

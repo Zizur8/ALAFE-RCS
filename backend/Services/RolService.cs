@@ -1,3 +1,4 @@
+using Alafe.Api.Services.Rules;
 using Alafe.Api.Data;
 using Alafe.Api.Data.Extensions;
 using Alafe.Api.DTOs.Roles;
@@ -100,15 +101,8 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
 
         if (!currentUser.EsPropietario)
         {
-            var roleId = currentUser.RolId
-                ?? throw new UnauthorizedAccessException("La sesión no contiene un rol válido.");
-            var ownerId = OwnerId;
-            var actorPermissions = await db.Roles.AsNoTracking().ForOwner(ownerId)
-                .Where(role => role.Id == roleId && role.Activo)
-                .SelectMany(role => role.RolPermisos)
-                .Select(rolePermission => rolePermission.Permiso!.Clave)
-                .ToHashSetAsync(ct);
-            if (found.Any(permission => !actorPermissions.Contains(permission.Clave)))
+            var actorPermissions = await PermissionAssignmentPolicy.GetActorPermissionsAsync(db, currentUser, OwnerId, ct);
+            if (!PermissionAssignmentPolicy.IsSubset(found.Select(permission => permission.Clave), actorPermissions))
                 throw new ForbiddenException("No puedes asignar permisos que no tienes.");
         }
 

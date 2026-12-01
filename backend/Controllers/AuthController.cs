@@ -36,7 +36,6 @@ public sealed class AuthController(IAuthService auth, IHostEnvironment env) : Co
         var refreshToken = Request.Cookies[RefreshCookieName];
         if (string.IsNullOrWhiteSpace(refreshToken))
         {
-            DeleteRefreshCookie();
             return Unauthorized();
         }
 
@@ -48,7 +47,6 @@ public sealed class AuthController(IAuthService auth, IHostEnvironment env) : Co
         }
         catch (UnauthorizedAccessException)
         {
-            DeleteRefreshCookie();
             return Unauthorized();
         }
     }
