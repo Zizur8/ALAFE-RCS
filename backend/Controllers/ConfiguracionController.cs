@@ -9,7 +9,7 @@ namespace Alafe.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/configuracion")]
-public sealed class ConfiguracionController(IConfiguracionService configuracion) : ControllerBase
+public sealed class ConfiguracionController(IConfiguracionService configuracion, IAgendaAdministrationService agendas) : ControllerBase
 {
     [HttpGet("global")]
     public async Task<ActionResult<ConfiguracionPropietarioDto>> GetGlobal(CancellationToken ct) =>
@@ -29,16 +29,16 @@ public sealed class ConfiguracionController(IConfiguracionService configuracion)
 
     [HttpGet("agendas"), RequirePermission("agendas.administrar")]
     public async Task<ActionResult<IReadOnlyList<AgendaConfigDto>>> GetAgendas(CancellationToken ct) =>
-        Ok(await configuracion.GetAgendasAsync(ct));
+        Ok(await agendas.GetAgendasAsync(ct));
 
     [HttpPost("agendas"), RequirePermission("agendas.administrar")]
     public async Task<ActionResult<AgendaConfigDto>> CreateAgenda(GuardarAgendaRequest request, CancellationToken ct)
     {
-        var created = await configuracion.CreateAgendaAsync(request, ct);
+        var created = await agendas.CreateAgendaAsync(request, ct);
         return Created("/api/configuracion/agendas", created);
     }
 
     [HttpPut("agendas/{id:int}"), RequirePermission("agendas.administrar")]
     public async Task<ActionResult<AgendaConfigDto>> UpdateAgenda(int id, GuardarAgendaRequest request, CancellationToken ct) =>
-        Ok(await configuracion.UpdateAgendaAsync(id, request, ct));
+        Ok(await agendas.UpdateAgendaAsync(id, request, ct));
 }

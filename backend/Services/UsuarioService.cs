@@ -1,3 +1,4 @@
+using Alafe.Api.Services.Rules;
 using System.Data;
 using Alafe.Api.Common;
 using Alafe.Api.Data;
@@ -65,7 +66,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
     {
         var ownerId = OwnerId;
         var correo = request.Correo.Trim().ToLowerInvariant();
-        var phone = NormalizePhone(request.Telefono);
+        var phone = ContactPhoneRules.NormalizeRequired(request.Telefono);
         var phoneCountry = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
         await db.EnsurePhoneCountryAsync(phoneCountry, cancellationToken);
         await ValidateRoleAsync(ownerId, request.RolId, cancellationToken);
@@ -100,7 +101,7 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         await EnsureCanManageUserAsync(ownerId, user, cancellationToken);
         if (user.EsPropietario && (user.RolId != request.RolId || !request.Activo))
             throw new ForbiddenException("No se puede cambiar el rol ni desactivar al titular del espacio de trabajo.");
-        var phone = NormalizePhone(request.Telefono);
+        var phone = ContactPhoneRules.NormalizeRequired(request.Telefono);
         var phoneCountry = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
         await db.EnsurePhoneCountryAsync(phoneCountry, cancellationToken);
         await ValidateRoleAsync(ownerId, request.RolId, cancellationToken);
@@ -233,10 +234,4 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         user.UltimoAcceso, user.UsuarioAgendas.Where(ua => ua.Agenda is not null)
             .Select(ua => new AgendaResumenDto(ua.Agenda!.Id, ua.Agenda.Nombre)).OrderBy(a => a.Nombre).ToArray());
 
-    private static string NormalizePhone(string value)
-    {
-        var normalized = new string(value.Where(char.IsDigit).ToArray());
-        if (normalized.Length is < 10 or > 15) throw new ArgumentException("El teléfono debe contener entre 10 y 15 dígitos.");
-        return normalized;
-    }
 }
