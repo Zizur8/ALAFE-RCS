@@ -3,6 +3,7 @@ import { api } from '../../services/apiClient'
 export interface EtiquetaResumenDto { id: number; nombre: string; tono: 'accent' | 'success' | 'warning' | 'danger' | 'info' | 'neutral' }
 export interface EtiquetaClienteDto { id: number; nombre: string; descripcion: string | null; tono: EtiquetaResumenDto['tono']; activo: boolean; totalClientes: number }
 export interface SaldoPorMonedaDto { monedaCodigo: string; monto: number }
+export interface ClienteOptionDto { id: number; nombreCompleto: string; telefono: string | null; activo: boolean }
 export interface ClienteDto {
   id: number; nombreCompleto: string; telefonoPaisCodigo: string; telefono: string; correo: string | null; direccion: string | null; notas: string | null
   activo: boolean; fechaCreacion: string; totalEventos: number; ultimoEventoFecha: string | null; saldoPendiente: number
@@ -30,6 +31,8 @@ const queryString = (params: Record<string, string | number | boolean | undefine
   return value ? `?${value}` : ''
 }
 
+export const getClientesOpciones = (params: { busqueda?: string; soloActivos?: boolean; limite?: number } = {}, signal?: AbortSignal) =>
+  api.get<ClienteOptionDto[]>(`/api/clientes/opciones${queryString({ busqueda: params.busqueda?.trim() || undefined, soloActivos: params.soloActivos ?? true, limite: params.limite ?? 30 })}`, { signal })
 export const getClientes = (params: ListadoClientesParams = {}) => api.get<ClientesPaginadosDto>(`/api/clientes${queryString({ pagina: params.pagina, tamanoPagina: params.tamanoPagina ?? 20, busqueda: params.busqueda, activo: params.activo, etiquetaId: params.etiquetaId })}`)
 export const getClienteById = (id: number, signal?: AbortSignal) => api.get<ClienteDto>(`/api/clientes/${id}`, { signal })
 export const createCliente = (payload: CrearClientePayload) => api.post<ClienteDto>('/api/clientes', payload)

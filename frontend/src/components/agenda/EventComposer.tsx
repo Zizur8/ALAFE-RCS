@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent }
 import { useAuth } from '../../context/AuthContext'
 import { useWorkspace } from '../../context/WorkspaceContext'
 import { filterMonedasByUse, getMonedas, type MonedaCatalogo } from '../../features/catalogos/catalogosService'
-import { getClientes, type ClienteDto } from '../../features/clientes/clientesService'
+import type { ClienteOptionDto } from '../../features/clientes/clientesService'
 import {
   addWholeHoursToLocalDateTime,
   buildLocalDateTime,
@@ -33,7 +33,7 @@ export interface EventComposerProps {
   exigirAnticipoParaConfirmar: boolean
   agendaSettingsLoading: boolean
   agendaSettingsUnavailable: boolean
-  horariosSugeridosPorDia: Record<string, { start: string; end: string }>
+  horariosSugeridosPorDia: Record<string, { start: string; end: string; activo: boolean }>
   initialRange: { startDate: string; endDate: string }
   editingEventoId?: number | null
   onClose: () => void
@@ -44,7 +44,8 @@ export interface EventComposerProps {
 const initialTimes = (date: string, schedule: EventComposerProps['horariosSugeridosPorDia']) => {
   const weekday = new Date(`${date}T12:00:00`).getDay()
   const keys = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
-  return schedule[keys[weekday]] ?? { start: '10:00', end: '22:00' }
+  const day = schedule[keys[weekday]]
+  return day && /^([01]\d|2[0-3]):[0-5]\d/.test(day.start) && /^([01]\d|2[0-3]):[0-5]\d/.test(day.end) && day.start !== day.end ? day : { start: '10:00', end: '22:00' }
 }
 
 function toEventDraft(e: EventoDetalle): EventComposerFormState {
@@ -95,9 +96,8 @@ export default function EventComposer(props: EventComposerProps) {
     meta?: EventoProblemDetails['meta']
   } | null>(null)
   const [ambiguity, setAmbiguity] = useState<DesambiguacionDst | ''>('')
-  const [clients, setClients] = useState<ClienteDto[]>([])
   const [currencies, setCurrencies] = useState<MonedaCatalogo[]>([])
-  const [selectedClient, setSelectedClient] = useState<number | null>(null)
+  const [selectedClient, setSelectedClient] = useState<ClienteOptionDto | null>(null)
   const [invalidFields, setInvalidFields] = useState<string[]>([])
   const [confirmWithoutAdvance, setConfirmWithoutAdvance] = useState(false)
   useEffect(() => {
@@ -147,19 +147,15 @@ export default function EventComposer(props: EventComposerProps) {
       const localDateTime = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
       setAdvancePaymentDate(localDateTime)
       try {
-        const [currencyList, customerPage] = await Promise.all([
-          getMonedas(),
-          canConsultClients ? getClientes({ pagina: 1, tamanoPagina: 100, activo: true }) : Promise.resolve(null),
-        ])
+        const currencyList = await getMonedas()
         if (!live) return
         setCurrencies(currencyList)
-        setClients(customerPage?.items.filter((c) => c.activo) ?? [])
         if (props.editingEventoId) {
           const e = await getEventoById(props.editingEventoId)
           if (!live) return
           setDetail(e)
           setBlocked(e.estado === 'Cancelado')
-          setSelectedClient(e.clienteId)
+          setSelectedClient(e.clienteId === null ? null : { id: e.clienteId, nombreCompleto: e.clienteNombre ?? 'Cliente', telefono: e.clienteTelefono, activo: true })
           setForm(toEventDraft(e))
           setConfirmWithoutAdvance(e.estado === 'Confirmado' && e.anticipoMonto === 0)
         } else {
@@ -241,16 +237,6 @@ export default function EventComposer(props: EventComposerProps) {
       ? 'Confirmado'
       : 'Pendiente'
 
-  const selected =
-    clients.find((c) => c.id === selectedClient) ??
-    (detail?.clienteId !== null && detail?.clienteId === selectedClient
-      ? ({
-          id: detail.clienteId,
-          nombreCompleto: detail.clienteNombre ?? 'Cliente',
-          telefono: detail.clienteTelefono ?? '',
-          activo: true,
-        } as ClienteDto)
-      : undefined)
 
   const duration = (() => {
     if (!form.fechaInicio || !form.fechaFin || !form.horaInicio || !form.horaFin) return null
@@ -399,7 +385,7 @@ export default function EventComposer(props: EventComposerProps) {
     }
     const payload: CreateEventoPayload = {
       agendaId: props.agendaId,
-      clienteId: selectedClient,
+      clienteId: selectedClient?.id ?? null,
       titulo,
       esEventoEspecial: form.especial,
       inicioLocal,
@@ -492,7 +478,7 @@ export default function EventComposer(props: EventComposerProps) {
       if (!mountedRef.current || identityRef.current !== reloadIdentity) return
       setDetail(e)
       setForm(toEventDraft(e))
-      setSelectedClient(e.clienteId)
+      setSelectedClient(e.clienteId === null ? null : { id: e.clienteId, nombreCompleto: e.clienteNombre ?? 'Cliente', telefono: e.clienteTelefono, activo: true })
       setConfirmWithoutAdvance(e.estado === 'Confirmado' && e.anticipoMonto === 0)
       setEditHasUnsavedChanges(false)
       setInvalidFields([])
@@ -537,6 +523,9 @@ export default function EventComposer(props: EventComposerProps) {
           <form className="event-composer__form" onSubmit={save} noValidate>
             <div className="composer-sections">
               <div className="composer-main-column">
+                {props.horariosSugeridosPorDia[['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][new Date(`${form.fechaInicio}T12:00:00`).getDay()]]?.activo === false && (
+                  <p role="status">Este día está marcado como cerrado en el horario habitual de la agenda.</p>
+                )}
                 <EventScheduleSection
                   form={form}
                   hasValidDuration={hasValidDuration}
@@ -552,19 +541,19 @@ export default function EventComposer(props: EventComposerProps) {
                 />
 
                 <EventClientSection
-                  clients={clients}
-                  selected={selected}
+                  key={identity}
+                  searchIdentity={identity}
+                  selected={selectedClient ?? undefined}
                   canConsultClients={canConsultClients}
                   canManageClients={hasPermission('clientes.gestionar')}
                   saving={saving}
                   errorMessage={error?.message}
-                  onSelectClient={(clientId) => {
-                    setSelectedClient(clientId)
+                  onSelectClient={(client) => {
+                    setSelectedClient(client)
                     if (isEdit) setEditHasUnsavedChanges(true)
                   }}
                   onClientCreated={(created) => {
-                    setClients((current) => [created, ...current])
-                    setSelectedClient(created.id)
+                    setSelectedClient(created)
                     if (isEdit) setEditHasUnsavedChanges(true)
                   }}
                   onError={setError}
