@@ -14,8 +14,12 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddAlafeApplicationServices(this IServiceCollection services, IConfiguration config)
     {
+        var connectionString = config.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("Falta la configuración 'ConnectionStrings:DefaultConnection'.");
+
         services.AddDbContext<AlafeDbContext>(options =>
-            options.UseSqlServer(config.GetConnectionString("DefaultConnection")));
+            options.UseSqlServer(connectionString));
         services.AddScoped<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
         services.AddScoped<DatabaseSeeder>();
         services.Configure<JwtOptions>(config.GetSection(JwtOptions.SectionName));

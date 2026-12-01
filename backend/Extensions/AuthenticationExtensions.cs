@@ -12,8 +12,10 @@ public static class AuthenticationExtensions
     public static IServiceCollection AddAlafeJwtAuthentication(this IServiceCollection services, IConfiguration config)
     {
         var jwtSection = config.GetSection("Jwt");
-        var jwtKey = jwtSection["Key"]
-            ?? throw new InvalidOperationException("Falta la configuración 'Jwt:Key'.");
+        var jwtKey = jwtSection["Key"];
+        if (string.IsNullOrWhiteSpace(jwtKey))
+            throw new InvalidOperationException("Falta la configuración 'Jwt:Key'.");
+
         var jwtKeyBytes = Encoding.UTF8.GetBytes(jwtKey);
         if (jwtKeyBytes.Length < 32)
             throw new InvalidOperationException("La configuración 'Jwt:Key' debe tener al menos 32 bytes UTF-8.");

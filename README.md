@@ -52,11 +52,12 @@
 
 ### 1. Backend (API)
 
+Configura la conexión SQL y la clave JWT con una de las opciones de [configuración local](#configuración-y-secretos).
+
 ```bash
 cd backend
-cp appsettings.Example.json appsettings.json   # y completar ConnectionStrings + Jwt
 dotnet restore
-dotnet run --launch-profile http                
+dotnet run --launch-profile http
 ```
 
 ### 2. Frontend (SPA)
@@ -80,10 +81,36 @@ npm run build                          # desde /frontend
 
 ## Configuración y secretos
 
-- `backend/appsettings.Example.json` es la **plantilla**: contiene placeholders para `ConnectionStrings:DefaultConnection` y `Jwt`. Cópialo a `appsettings.json` y completa tus valores.
-- `appsettings.Development.json`, `.env` y `.env.local` están **ignorados por git** (están en `.gitignore`).
-- La clave JWT, issuer y audience se leen de la sección `Jwt` de la configuración.
-- El origen permitido de CORS se lee de `Cors:AllowedOrigins` e incluye `http://localhost:5173` para desarrollo local.
+**No pongas credenciales en `backend/appsettings.json`.** Para desarrollo local, usa una de estas opciones.
+
+- Copia `backend/appsettings.Example.json` a `backend/appsettings.Development.json`, que Git ignora. Sustituye los marcadores de `ConnectionStrings:DefaultConnection` y `Jwt:Key`. La clave debe ser aleatoria y tener al menos 32 bytes UTF-8. Si necesitas un origen CORS adicional, sustituye el marcador en `Cors:AllowedOrigins` por su URL. En desarrollo, `http://localhost:5173` ya está permitido, así que puedes dejar ese arreglo vacío.
+- Usa `dotnet user-secrets` para guardar los valores fuera del repositorio. Desde la raíz del repositorio, sustituye los marcadores en estos comandos.
+
+  ```bash
+  dotnet user-secrets set 'ConnectionStrings:DefaultConnection' '<CADENA_DE_CONEXION_SQL_LOCAL>' --project backend/Alafe.Api.csproj
+  dotnet user-secrets set 'Jwt:Key' '<CLAVE_JWT_LOCAL_ALEATORIA_DE_AL_MENOS_32_BYTES_UTF8>' --project backend/Alafe.Api.csproj
+  # Solo para un origen adicional
+  dotnet user-secrets set 'Cors:AllowedOrigins:0' 'https://<DOMINIO_FRONTEND_LOCAL_ADICIONAL>' --project backend/Alafe.Api.csproj
+  ```
+
+Git también ignora `.env` y `.env.local`.
+
+### Producción en Azure App Service Linux
+
+Configura estas variables en App Service.
+
+| Variable | Valor |
+|----------|-------|
+| `ASPNETCORE_ENVIRONMENT` | `Production` |
+| `ConnectionStrings__DefaultConnection` | Cadena de conexión de Azure SQL con cifrado y validación del certificado |
+| `Jwt__Key` | Clave aleatoria de al menos 32 bytes UTF-8 |
+| `Jwt__Issuer` | Emisor de los tokens, por ejemplo `Alafe.Api` |
+| `Jwt__Audience` | Audiencia de los tokens, por ejemplo `Alafe.Web` |
+| `Cors__AllowedOrigins__0` | Origen HTTPS del frontend, sin ruta ni barra final |
+
+La API procesa hasta dos saltos de `X-Forwarded-For` y `X-Forwarded-Proto`. Mantén el acceso al proceso de la API detrás del proxy de confianza y verifica que la cadena de proxies sanee esas cabeceras. El límite controla cuántas entradas se procesan y las listas vacías aceptan cabeceras de cualquier par que alcance la API.
+
+Usa `GET /api/health` como ruta de Health Check en App Service. El endpoint responde sin consultar Azure SQL y permite que la base de datos se pause cuando está inactiva.
 
 ---
 
