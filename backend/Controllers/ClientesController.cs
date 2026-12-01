@@ -11,6 +11,12 @@ namespace Alafe.Api.Controllers;
 [Route("api/clientes")]
 public sealed class ClientesController(IClienteService clientes) : ControllerBase
 {
+    [HttpGet("opciones"), RequirePermission("clientes.consultar")]
+    public async Task<ActionResult<IReadOnlyList<ClienteOptionDto>>> GetOpciones(
+        [FromQuery] string? busqueda = null, [FromQuery] bool soloActivos = true,
+        [FromQuery] int limite = 30, CancellationToken ct = default) =>
+        Ok(await clientes.GetOpcionesAsync(busqueda, soloActivos, Math.Clamp(limite, 1, 100), ct));
+
     [HttpGet, RequirePermission("clientes.consultar")]
     public async Task<ActionResult<ClientesPaginadosDto>> GetClientes([FromQuery] int pagina = 1, [FromQuery] int tamanoPagina = 20,
         [FromQuery] string? busqueda = null, [FromQuery] bool? activo = null, [FromQuery] int? etiquetaId = null, CancellationToken ct = default)

@@ -1,11 +1,13 @@
 using Alafe.Api.Services.Rules;
 using System.Data;
 using Alafe.Api.Data;
+using Alafe.Api.Data.Extensions;
 using Alafe.Api.DTOs.Auth;
 using Alafe.Api.Models;
 using Alafe.Api.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 
 namespace Alafe.Api.Services;
@@ -13,6 +15,7 @@ namespace Alafe.Api.Services;
 public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> passwordHasher,
     IJwtTokenService jwt, IOptions<JwtOptions> jwtOptions, IAgendaAccessService agendaAccess) : IAuthService
 {
+    private static readonly TimeSpan ConcurrentRotationGraceWindow = TimeSpan.FromSeconds(10);
     private static readonly string[] ReceptionistPermissions = ["eventos.consultar", "eventos.crear", "eventos.editar", "clientes.consultar", "clientes.gestionar"];
     private readonly JwtOptions _jwtOptions = jwtOptions.Value;
 
@@ -101,32 +104,51 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
     public async Task<AuthSessionResult> RefreshAsync(string presentedRefreshToken, string? ip, string? userAgent, CancellationToken ct = default)
     {
         var hash = jwt.ComputeHash(presentedRefreshToken);
-        var stored = await db.RefreshTokens
+        var normalizedUserAgent = Truncate(userAgent, 256);
+        var usuarioId = await db.RefreshTokens.AsNoTracking()
+            .Where(token => token.TokenHash == hash)
+            .Select(token => (int?)token.UsuarioId)
+            .SingleOrDefaultAsync(ct)
+            ?? throw new UnauthorizedAccessException("La sesión no es válida.");
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await AcquireAuthLockAsync(usuarioId, tx, ct);
+        var stored = await db.RefreshTokens.AsNoTracking()
             .Include(token => token.Usuario).ThenInclude(user => user!.Propietario)
             .Include(token => token.Usuario).ThenInclude(user => user!.Rol)
             .SingleOrDefaultAsync(token => token.TokenHash == hash, ct);
-        if (stored is null) throw new UnauthorizedAccessException("La sesión no es válida.");
+        if (stored is null)
+        {
+            await tx.RollbackAsync(ct);
+            throw new UnauthorizedAccessException("La sesión no es válida.");
+        }
+        var now = DateTime.UtcNow;
         if (stored.RevocadoEn is not null)
         {
-            var user = stored.Usuario!;
-            user.TokenVersion++;
-            var replayedAt = DateTime.UtcNow;
-            var activeTokens = await db.RefreshTokens.Where(x => x.UsuarioId == user.Id && x.RevocadoEn == null).ToListAsync(ct);
-            foreach (var token in activeTokens) token.RevocadoEn = replayedAt;
-            await db.SaveChangesAsync(ct);
+            if (!string.IsNullOrWhiteSpace(stored.ReemplazadoPorTokenHash)
+                && now - stored.RevocadoEn.Value <= ConcurrentRotationGraceWindow
+                && stored.RevocadoEn.Value <= now.AddSeconds(1)
+                && SessionEligibility.IsEligible(stored.Usuario))
+            {
+                var successor = await db.RefreshTokens.AsNoTracking().SingleOrDefaultAsync(token =>
+                    token.TokenHash == stored.ReemplazadoPorTokenHash && token.UsuarioId == stored.UsuarioId
+                    && token.RevocadoEn == null && token.ExpiraEn > now, ct);
+                if (successor is not null && string.Equals(normalizedUserAgent ?? "", successor.UserAgent ?? "", StringComparison.Ordinal))
+                {
+                    await tx.RollbackAsync(ct);
+                    throw new ConflictException("La sesión ya fue renovada por otra pestaña. Reintenta la solicitud.", "REFRESH_CONCURRENT_ROTATION");
+                }
+            }
+
+            await db.Usuarios.Where(user => user.Id == stored.UsuarioId)
+                .ExecuteUpdateAsync(updates => updates.SetProperty(user => user.TokenVersion, user => user.TokenVersion + 1), ct);
+            await db.RefreshTokens.Where(token => token.UsuarioId == stored.UsuarioId && token.RevocadoEn == null)
+                .ExecuteUpdateAsync(updates => updates.SetProperty(token => token.RevocadoEn, now), ct);
+            await tx.CommitAsync(ct);
             throw new UnauthorizedAccessException("La sesión no es válida.");
         }
         var currentUser = stored.Usuario;
-        var now = DateTime.UtcNow;
         if (stored.ExpiraEn <= now || !SessionEligibility.IsEligible(currentUser))
-            throw new UnauthorizedAccessException("La sesión no es válida.");
-
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-
-        var consumed = await db.RefreshTokens
-            .Where(token => token.Id == stored.Id && token.RevocadoEn == null && token.ExpiraEn > now)
-            .ExecuteUpdateAsync(updates => updates.SetProperty(token => token.RevocadoEn, now), ct);
-        if (consumed != 1)
         {
             await tx.RollbackAsync(ct);
             throw new UnauthorizedAccessException("La sesión no es válida.");
@@ -138,9 +160,17 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
             ? _jwtOptions.RefreshTokenRememberMeDays
             : _jwtOptions.RefreshTokenDays);
         var (accessToken, accessExpires) = jwt.GenerateAccessToken(currentUser!);
-        await db.RefreshTokens
-            .Where(token => token.Id == stored.Id && token.RevocadoEn == now)
-            .ExecuteUpdateAsync(updates => updates.SetProperty(token => token.ReemplazadoPorTokenHash, refreshTokenHash), ct);
+
+        var consumed = await db.RefreshTokens
+            .Where(token => token.Id == stored.Id && token.RevocadoEn == null && token.ExpiraEn > now)
+            .ExecuteUpdateAsync(updates => updates.SetProperty(token => token.RevocadoEn, now)
+                .SetProperty(token => token.ReemplazadoPorTokenHash, refreshTokenHash), ct);
+        if (consumed != 1)
+        {
+            await tx.RollbackAsync(ct);
+            throw new UnauthorizedAccessException("La sesión no es válida.");
+        }
+
         db.RefreshTokens.Add(new RefreshToken
         {
             UsuarioId = currentUser!.Id,
@@ -149,7 +179,7 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
             ExpiraEn = refreshExpires.UtcDateTime,
             CreadoEn = now,
             IpCreacion = Truncate(ip, 45),
-            UserAgent = Truncate(userAgent, 256)
+            UserAgent = normalizedUserAgent
         });
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -158,6 +188,8 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
 
     public async Task LogoutAsync(int usuarioId, string? refreshToken, LogoutRequest request, CancellationToken ct = default)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await AcquireAuthLockAsync(usuarioId, tx, ct);
         var user = await db.Usuarios.SingleOrDefaultAsync(u => u.Id == usuarioId, ct) ?? throw new KeyNotFoundException("El usuario no existe.");
         var now = DateTime.UtcNow;
         if (request.CerrarTodasLasSesiones)
@@ -173,6 +205,13 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
             if (token is not null) token.RevocadoEn = now;
         }
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
+    private async Task AcquireAuthLockAsync(int usuarioId, IDbContextTransaction tx, CancellationToken ct)
+    {
+        var result = await db.Database.AcquireExclusiveAppLockAsync(tx, $"auth_refresh:{usuarioId}", 5000, ct);
+        if (result < 0) throw new ServiceUnavailableException("La sesión está ocupada; vuelve a intentar.", "AUTH_REFRESH_OCUPADO");
     }
 
     public async Task<MeResponse> GetMeAsync(int usuarioId, CancellationToken ct = default)
