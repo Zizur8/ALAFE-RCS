@@ -430,7 +430,7 @@ export default function AgendaSettings() {
       return
     }
     const invalidDay = agendaDraft.horariosPorDia.find(
-      (day) => !isValidHour(day.horaInicio) || !isValidHour(day.horaFin) || day.horaInicio === day.horaFin,
+      (day) => day.activo && (!isValidHour(day.horaInicio) || !isValidHour(day.horaFin) || day.horaInicio === day.horaFin),
     )
     if (invalidDay) {
       setAgendaError(
@@ -443,7 +443,7 @@ export default function AgendaSettings() {
 
   const hasInvalidSchedule = Boolean(
     agendaDraft?.horariosPorDia.some(
-      (day) => !isValidHour(day.horaInicio) || !isValidHour(day.horaFin) || day.horaInicio === day.horaFin,
+      (day) => day.activo && (!isValidHour(day.horaInicio) || !isValidHour(day.horaFin) || day.horaInicio === day.horaFin),
     ),
   )
 

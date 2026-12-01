@@ -37,12 +37,12 @@ export function useConfiguracionAgenda(agendaId: number | null | undefined) {
   const validAgenda = agendaId != null && agendaId > 0
   const config = validAgenda && state.agendaId === agendaId && state.revision === agendaConfigRevision ? state.config : null
 
-  const schedule = useMemo<Record<string, { start: string; end: string }>>(
+  const schedule = useMemo<Record<string, { start: string; end: string; activo: boolean }>>(
     () =>
       Object.fromEntries(
         (config?.horariosPorDia ?? []).map((h) => [
           SPANISH_WEEKDAYS[h.diaSemana === 7 ? 0 : h.diaSemana],
-          { start: h.horaInicio, end: h.horaFin },
+          { start: h.horaInicio, end: h.horaFin, activo: h.activo },
         ]),
       ),
     [config],

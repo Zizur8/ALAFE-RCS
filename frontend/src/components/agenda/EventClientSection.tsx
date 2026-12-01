@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
-import { createCliente, type ClienteDto, type CrearClientePayload } from '../../features/clientes/clientesService'
+import { createCliente, getClientesOpciones, type ClienteDto, type ClienteOptionDto, type CrearClientePayload } from '../../features/clientes/clientesService'
 import { getEventoErrorMessage, type EventoAgendaError } from '../../features/eventos/useEventosAgenda'
 
 const emptyClient: CrearClientePayload = {
@@ -20,19 +20,19 @@ const getClientInitials = (name: string) => {
 }
 
 export interface EventClientSectionProps {
-  clients: ClienteDto[]
-  selected: ClienteDto | undefined
+  searchIdentity: string
+  selected: ClienteOptionDto | undefined
   canConsultClients: boolean
   canManageClients: boolean
   saving: boolean
   errorMessage?: string
-  onSelectClient: (clientId: number | null) => void
+  onSelectClient: (client: ClienteOptionDto | null) => void
   onClientCreated: (client: ClienteDto) => void
   onError: (error: EventoAgendaError | null) => void
 }
 
 export default function EventClientSection({
-  clients,
+  searchIdentity,
   selected,
   canConsultClients,
   canManageClients,
@@ -47,6 +47,29 @@ export default function EventClientSection({
   const mountedRef = useRef(false)
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false } }, [])
   const [query, setQuery] = useState('')
+  const [clients, setClients] = useState<ClienteOptionDto[]>([])
+  const [searchLoading, setSearchLoading] = useState(true)
+  const [searchError, setSearchError] = useState(false)
+  const searchSequence = useRef(0)
+  useEffect(() => {
+    const sequenceRef = searchSequence
+    const sequence = ++sequenceRef.current
+    if (!canConsultClients) return
+    const controller = new AbortController()
+    queueMicrotask(() => {
+      if (controller.signal.aborted || sequence !== sequenceRef.current) return
+      setSearchLoading(true)
+      setSearchError(false)
+      setClients([])
+    })
+    const timer = setTimeout(() => {
+      getClientesOpciones({ busqueda: query }, controller.signal)
+        .then((items) => { if (sequence === sequenceRef.current) setClients(items) })
+        .catch(() => { if (!controller.signal.aborted && sequence === sequenceRef.current) setSearchError(true) })
+        .finally(() => { if (sequence === sequenceRef.current) setSearchLoading(false) })
+    }, query ? 250 : 0)
+    return () => { clearTimeout(timer); controller.abort(); sequenceRef.current++ }
+  }, [query, canConsultClients, searchIdentity])
   const [clientSearchOpen, setClientSearchOpen] = useState(false)
   const [clientDropdownUp, setClientDropdownUp] = useState(false)
   const [activeClientIndex, setActiveClientIndex] = useState(0)
@@ -62,9 +85,7 @@ export default function EventClientSection({
   const newClientPhoneRef = useRef<HTMLInputElement>(null)
 
   const normalizedQuery = query.trim()
-  const candidates = clients.filter((c) =>
-    `${c.nombreCompleto} ${c.telefono}`.toLocaleLowerCase().includes(normalizedQuery.toLocaleLowerCase()),
-  )
+  const candidates = clients
   const visibleCandidates = candidates.slice(0, 30)
   const safeActiveClientIndex = visibleCandidates.length
     ? Math.min(activeClientIndex, visibleCandidates.length - 1)
@@ -72,11 +93,11 @@ export default function EventClientSection({
   const exactClientMatch = clients.some(
     (c) =>
       c.nombreCompleto.trim().toLocaleLowerCase() === normalizedQuery.toLocaleLowerCase() ||
-      c.telefono.trim() === normalizedQuery,
+      c.telefono?.trim() === normalizedQuery,
   )
   const looksLikePhone =
     (normalizedQuery.match(/\d/g) ?? []).length >= 4 && /^[\d\s+()-]+$/.test(normalizedQuery)
-  const canOfferClientCreation = Boolean(normalizedQuery) && !exactClientMatch && canManageClients
+  const canOfferClientCreation = Boolean(normalizedQuery) && !exactClientMatch && canManageClients && !searchLoading && !searchError
 
   useEffect(() => {
     if (!newClientOpen) return
@@ -167,8 +188,8 @@ export default function EventClientSection({
     }
   }
 
-  const selectCandidate = (client: ClienteDto) => {
-    onSelectClient(client.id)
+  const selectCandidate = (client: ClienteOptionDto) => {
+    onSelectClient(client)
     setQuery('')
     setClientSearchOpen(false)
     setActiveClientIndex(0)
@@ -357,13 +378,7 @@ export default function EventClientSection({
               >
                 <div className="client-options__header">
                   <span>
-                    {normalizedQuery
-                      ? `${candidates.length} ${candidates.length === 1 ? 'coincidencia' : 'coincidencias'}`
-                      : candidates.length > 30
-                        ? `Mostrando 30 de ${candidates.length} clientes`
-                        : candidates.length
-                          ? `Clientes disponibles (${candidates.length})`
-                          : 'Sin clientes'}
+                    {searchLoading ? 'Buscando clientes…' : searchError ? 'No se pudo cargar la búsqueda.' : `Resultados mostrados (${visibleCandidates.length})`}
                   </span>
                   <button
                     type="button"
@@ -397,12 +412,12 @@ export default function EventClientSection({
                       </span>
                     </button>
                   ))}
-                  {!visibleCandidates.length && !normalizedQuery && (
+                  {!searchLoading && !searchError && !visibleCandidates.length && !normalizedQuery && (
                     <p className="client-options__empty">
                       Aún no hay clientes registrados. Usa “+ Nuevo cliente” para crear uno.
                     </p>
                   )}
-                  {!visibleCandidates.length && normalizedQuery && (
+                  {!searchLoading && !searchError && !visibleCandidates.length && normalizedQuery && (
                     <p className="client-options__empty">
                       No se encontraron clientes para “{normalizedQuery}”.
                     </p>
