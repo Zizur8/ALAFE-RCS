@@ -1,58 +1,106 @@
-# ALAFE
+# ALAFE — Plataforma SaaS Multi-Tenant de Gestión y Agenda para Albercas y Salones de Eventos
 
-- **`/backend`** — API REST construida con **ASP.NET Core Web API (.NET 10)**, Entity Framework Core (SQL Server) y autenticación **JWT**.
-- **`/frontend`** — SPA construida con **React 19 + TypeScript + Vite** y enrutamiento con `react-router-dom`.
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
+![React + TypeScript](https://img.shields.io/badge/React-TypeScript-3178C6?logo=react&logoColor=white)
+![SQL Server 2022](https://img.shields.io/badge/SQL_Server-2022-CC2927)
+![Docker](https://img.shields.io/badge/Docker-contenedores-2496ED?logo=docker&logoColor=white)
+![Railway](https://img.shields.io/badge/Railway-despliegue-0B0D0E?logo=railway)
 
----
+## Índice rápido
 
-## Estructura del repositorio
+- [Problema y solución](#problema-y-solución)
+- [Despliegue en producción](#despliegue-en-producción)
+- [Arquitectura del sistema — Modelo C4](#arquitectura-del-sistema--modelo-c4)
+- [Patrones arquitectónicos y de diseño](#patrones-arquitectónicos-y-de-diseño)
+- [Pipeline CI/CD y estructura del repositorio](#pipeline-cicd-y-estructura-del-repositorio)
+- [Ejecución local e inicialización de la base de datos](#ejecución-local-e-inicialización-de-la-base-de-datos)
+- [Estado de los módulos](#estado-de-los-módulos)
 
-```
+## Problema y solución
+
+La gestión de albercas y salones mediante libretas y WhatsApp dificulta coordinar reservas, evitar traslapes, controlar anticipos y dar seguimiento al trabajo familiar u operativo. ALAFE centraliza el calendario por agenda y registra eventos y movimientos financieros. Separa los datos de cada negocio mediante `PropietarioId` y permite colaborar con roles, permisos y acceso por agenda.
+
+## Despliegue en producción
+
+| Recurso en Railway | Enlace |
+| :--- | :--- |
+| Aplicación web (SPA y API) | [Abrir ALAFE](https://alafe-rcs-production.up.railway.app) |
+| Registro de propietario | [Crear una cuenta](https://alafe-rcs-production.up.railway.app/registro) |
+| Healthcheck de la API | [Consultar estado](https://alafe-rcs-production.up.railway.app/api/health) |
+
+El [Dockerfile](Dockerfile) construye una imagen Todo-en-1: ASP.NET Core .NET 10 sirve la SPA compilada desde `wwwroot/` y la API bajo el mismo origen. SQL Server 2022 se ejecuta como servicio separado, conectado por red privada; su imagen se define en [Dockerfile.sqlserver](Dockerfile.sqlserver). El healthcheck no consulta la base de datos.
+
+## Arquitectura del sistema — Modelo C4
+
+> **Ubicación del Modelo C4:** la documentación y los cuatro diagramas se encuentran en [`docs/c4/`](docs/c4/). La guía completa es [`docs/c4/ARQUITECTURA_C4.md`](docs/c4/ARQUITECTURA_C4.md).
+
+| Nivel | Diagrama | Qué responde | Ubicación en el repositorio |
+| :--- | :--- | :--- | :--- |
+| **Nivel 1** | Context Diagram | Actores `Propietario` y `Colaborador` e interacciones de ALAFE con su entorno. | [docs/c4/01-context.svg](docs/c4/01-context.svg) |
+| **Nivel 2** | Container Diagram | React SPA, .NET 10 Web API, SQL Server 2022 y conexión privada. | [docs/c4/02-container.svg](docs/c4/02-container.svg) |
+| **Nivel 3** | Component Diagram | Organización de la API: middlewares, controllers, services y `AlafeDbContext`. | [docs/c4/03-component.svg](docs/c4/03-component.svg) |
+| **Nivel 4** | Code Diagram | Clases, interfaces, métodos y entidades del flujo de eventos y movimientos. | [docs/c4/04-code.svg](docs/c4/04-code.svg) |
+
+### Vista previa: nivel 1 — Contexto
+
+![Modelo C4 nivel 1: contexto de ALAFE](docs/c4/01-context.svg)
+
+### Vista previa: nivel 2 — Contenedores
+
+![Modelo C4 nivel 2: contenedores de ALAFE](docs/c4/02-container.svg)
+
+## Patrones arquitectónicos y de diseño
+
+- **Arquitectura en capas:** controllers, servicios y acceso a datos mediante EF Core y `AlafeDbContext`.
+- **Multi-tenancy:** filtrado por `PropietarioId` y claves foráneas compuestas para relaciones entre entidades del mismo propietario.
+- **RBAC granular:** roles y permisos, complementados con acceso a agendas asignadas.
+- **Inyección de dependencias:** servicios e interfaces registrados en el contenedor de ASP.NET Core.
+- **DTOs:** contratos separados para solicitudes y respuestas de la API.
+- **Manejo centralizado de errores:** `ExceptionMiddleware` procesa excepciones y devuelve respuestas JSON.
+- **Autenticación:** JWT Bearer para acceso y refresh token en cookie `HttpOnly`.
+
+## Pipeline CI/CD y estructura del repositorio
+
+El workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta en `push` y `pull_request` hacia `develop` y `main`. Ejecuta dos trabajos paralelos: restauración y compilación Release del backend con .NET 10, e instalación con `npm ci` y compilación del frontend. Railway aloja el despliegue; el workflow del repositorio no contiene un paso de despliegue ni permite verificar la configuración de despliegue automático en Railway.
+
+```text
 .
-├── backend/                      # API ASP.NET Core (.NET 10)
-│   ├── Controllers/              # Controladores (HealthController → GET /api/health)
-│   ├── Services/                 # Servicios de negocio
-│   ├── Repositories/             # Acceso a datos
-│   ├── Data/                     # AlafeDbContext + configuraciones IEntityTypeConfiguration
-│   │   └── Migrations/           # Migraciones de EF Core
-│   ├── Models/                   # Entidades de dominio
-│   ├── DTOs/                     # Contratos de entrada/salida
-│   ├── Middlewares/              # ExceptionMiddleware (errores JSON uniformes)
-│   ├── Properties/launchSettings.json
-│   ├── appsettings.json          # Configuración base
-│   └── appsettings.Example.json  # Plantilla con placeholders (sin secretos)
-│
-├── frontend/                     # SPA React 19 + TypeScript + Vite
-│   └── src/
-│       ├── pages/                # Login, MainAppAgenda, Clientes, PermisosUsuarios, Configuracion
-│       ├── components/           # Layout (menú lateral/superior responsivo)
-│       ├── services/             # apiClient.ts (HTTP centralizado + Bearer token)
-│       ├── context/              # AuthContext.tsx
-│       ├── routes/               # ProtectedRoute.tsx
-│       ├── hooks/                # Hooks personalizados
-│       └── types/                # Tipos compartidos
-│
-├── docs/c4/                      # Diagramas C4 (Contexto y Contenedores)
-├── .github/workflows/ci.yml      # CI: build backend + frontend (push/PR a main y develop)
-├── .gitignore
+├── .github/workflows/ci.yml     # Compilación de backend y frontend
+├── backend/                     # API, dominio, servicios y acceso a datos
+│   ├── Controllers/
+│   ├── DTOs/
+│   ├── Data/Scripts/            # Inicialización SQL
+│   ├── Middlewares/
+│   ├── Models/
+│   └── Services/
+├── frontend/                    # React, TypeScript y Vite
+├── docs/c4/                     # Guía y diagramas del Modelo C4
+├── Dockerfile                   # SPA + API
+├── Dockerfile.sqlserver         # SQL Server 2022
 └── README.md
 ```
 
----
+## Ejecución local e inicialización de la base de datos
 
-## Requisitos
+**Requisitos:** SDK .NET 10, Node.js LTS y npm, SQL Server y un cliente SQL que admita separadores `GO`, como `sqlcmd` o SQL Server Management Studio.
 
-- .NET SDK **10.x**
-- Node.js **LTS** (v20+) y npm
-- SQL Server (local o remoto) para la capa de datos
+### 1. Preparar la base de datos
 
----
+Crea una base de datos vacía en SQL Server y selecciona esa base en el cliente. Ejecuta, desde [`backend/Data/Scripts/`](backend/Data/Scripts/), los nueve archivos siguientes en este orden, deteniéndote si alguno falla:
 
-## Ejecución local
+1. [`001_Core_Auth_MultiTenant_And_Seed.sql`](backend/Data/Scripts/001_Core_Auth_MultiTenant_And_Seed.sql)
+2. [`002_Clientes_Y_Etiquetas.sql`](backend/Data/Scripts/002_Clientes_Y_Etiquetas.sql)
+3. [`003_Configuracion_Global_Y_Agenda.sql`](backend/Data/Scripts/003_Configuracion_Global_Y_Agenda.sql)
+4. [`003b_Agenda_Horarios_Y_NotaGeneral.sql`](backend/Data/Scripts/003b_Agenda_Horarios_Y_NotaGeneral.sql)
+5. [`004_Eventos.sql`](backend/Data/Scripts/004_Eventos.sql)
+6. [`004b_Eventos_FinEfectivo.sql`](backend/Data/Scripts/004b_Eventos_FinEfectivo.sql)
+7. [`005_Movimientos.sql`](backend/Data/Scripts/005_Movimientos.sql)
+8. [`006_Eventos_Cliente_Opcional.sql`](backend/Data/Scripts/006_Eventos_Cliente_Opcional.sql)
+9. [`007_Configuracion_TipoCambio_Usd.sql`](backend/Data/Scripts/007_Configuracion_TipoCambio_Usd.sql)
 
-### 1. Backend (API)
+### 2. Configurar y ejecutar el backend
 
-Configura la conexión SQL y la clave JWT con una de las opciones de [configuración local](#configuración-y-secretos).
+Copia `backend/appsettings.Example.json` como `backend/appsettings.Development.json` y configura `ConnectionStrings:DefaultConnection` con la base creada y `Jwt:Key` con una clave aleatoria de al menos 32 bytes UTF-8. No subas secretos al repositorio; también puedes usar `dotnet user-secrets`. En desarrollo se permite `http://localhost:5173` por CORS.
 
 ```bash
 cd backend
@@ -60,89 +108,21 @@ dotnet restore
 dotnet run --launch-profile http
 ```
 
-### 2. Frontend (SPA)
+La API escucha en `http://localhost:5000`. Para verificar la compilación, ejecuta `dotnet build --configuration Release` desde `backend/`.
+
+### 3. Ejecutar el frontend
+
+En otra terminal:
 
 ```bash
 cd frontend
-cp .env.example .env        
+cp .env.example .env
 npm ci
-npm run dev                 
+npm run dev
 ```
 
+Abre `http://localhost:5173`. Si necesitas una URL de API distinta, configura `VITE_API_BASE_URL` en `frontend/.env`. Para verificar la compilación, ejecuta `npm run build` desde `frontend/`.
 
-### 3. Compilación de verificación
-
-```bash
-dotnet build --configuration Release   # desde /backend
-npm run build                          # desde /frontend
-```
-
----
-
-## Configuración y secretos
-
-**No pongas credenciales en `backend/appsettings.json`.** Para desarrollo local, usa una de estas opciones.
-
-- Copia `backend/appsettings.Example.json` a `backend/appsettings.Development.json`, que Git ignora. Sustituye los marcadores de `ConnectionStrings:DefaultConnection` y `Jwt:Key`. La clave debe ser aleatoria y tener al menos 32 bytes UTF-8. Si necesitas un origen CORS adicional, sustituye el marcador en `Cors:AllowedOrigins` por su URL. En desarrollo, `http://localhost:5173` ya está permitido, así que puedes dejar ese arreglo vacío.
-- Usa `dotnet user-secrets` para guardar los valores fuera del repositorio. Desde la raíz del repositorio, sustituye los marcadores en estos comandos.
-
-  ```bash
-  dotnet user-secrets set 'ConnectionStrings:DefaultConnection' '<CADENA_DE_CONEXION_SQL_LOCAL>' --project backend/Alafe.Api.csproj
-  dotnet user-secrets set 'Jwt:Key' '<CLAVE_JWT_LOCAL_ALEATORIA_DE_AL_MENOS_32_BYTES_UTF8>' --project backend/Alafe.Api.csproj
-  # Solo para un origen adicional
-  dotnet user-secrets set 'Cors:AllowedOrigins:0' 'https://<DOMINIO_FRONTEND_LOCAL_ADICIONAL>' --project backend/Alafe.Api.csproj
-  ```
-
-Git también ignora `.env` y `.env.local`.
-
-### Producción en Azure App Service Linux
-
-Configura estas variables en App Service.
-
-| Variable | Valor |
-|----------|-------|
-| `ASPNETCORE_ENVIRONMENT` | `Production` |
-| `ConnectionStrings__DefaultConnection` | Cadena de conexión de Azure SQL con cifrado y validación del certificado |
-| `Jwt__Key` | Clave aleatoria de al menos 32 bytes UTF-8 |
-| `Jwt__Issuer` | Emisor de los tokens, por ejemplo `Alafe.Api` |
-| `Jwt__Audience` | Audiencia de los tokens, por ejemplo `Alafe.Web` |
-| `Cors__AllowedOrigins__0` | Origen HTTPS del frontend, sin ruta ni barra final |
-
-La API procesa hasta dos saltos de `X-Forwarded-For` y `X-Forwarded-Proto`. Mantén el acceso al proceso de la API detrás del proxy de confianza y verifica que la cadena de proxies sanee esas cabeceras. El límite controla cuántas entradas se procesan y las listas vacías aceptan cabeceras de cualquier par que alcance la API.
-
-Usa `GET /api/health` como ruta de Health Check en App Service. El endpoint responde sin consultar Azure SQL y permite que la base de datos se pause cuando está inactiva.
-
----
-
-## CI / CD
-
-`.github/workflows/ci.yml` se ejecuta en `push` y `pull_request` hacia `main` y `develop`, con dos jobs paralelos:
-
-| Job | Herramienta | Comandos |
-|-----|-------------|----------|
-| `build-backend` | .NET 10 | `dotnet restore` + `dotnet build --configuration Release` |
-| `build-frontend` | Node.js LTS | `npm ci` + `npm run build` |
-
----
-
-## Enlaces de publicación
-
-_Completar cuando se publiquen los entornos:_
-
-- **Frontend (Vercel):** https://___-frontend.vercel.app
-- **API publicada:** https://___-api.example.com
-- **Documentación OpenAPI (Swagger):** https://___-api.example.com/openapi
-
----
-
-## Diagramas de arquitectura
-
-Los diagramas **C4 de Contexto y Contenedores** se encuentran en [`docs/c4/`](docs/c4/README.md).
-=======
 ## Estado de los módulos
 
-- **Reportes:** módulo en *stand by*. Su implementación queda pendiente debido a la complejidad que implica definir sus necesidades, diseñar la experiencia y las visualizaciones adecuadas, y al tiempo disponible para desarrollarlo con el nivel de calidad esperado. Se retomará cuando se pueda planificar y diseñar con mayor detalle.
-
----
-=======
-
+**Reportes** permanece pendiente de diseño e implementación; se retomará cuando se definan sus necesidades y visualizaciones.
