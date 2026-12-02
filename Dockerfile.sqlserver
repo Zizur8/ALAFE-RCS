@@ -1,2 +1,3 @@
 FROM mcr.microsoft.com/mssql/server:2022-latest
 USER root
+CMD ["/bin/bash", "-c", "rm -rf /var/opt/mssql/log/core.* && mkdir -p /var/opt/mssql && printf '[memory]\nmemorylimitmb = 2048\n[coredump]\ncaptureminiandfull = false\ncoredumptype = mini\n' > /var/opt/mssql/mssql.conf && ulimit -c 0 && exec /opt/mssql/bin/sqlservr"]
