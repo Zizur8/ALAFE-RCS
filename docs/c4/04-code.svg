@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 1265" width="2000" height="1265" role="img" aria-labelledby="t d" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+<title id="t">C4 Nivel 4 — Diagrama de Código: Eventos y Movimientos de ALAFE</title><desc id="d">Clases e interfaces del flujo Eventos + Movimientos: controladores, servicios, seguridad, AlafeDbContext y entidades.</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+<marker id="r" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="11" markerHeight="11" orient="auto"><path d="M1,1 L11,6 L1,11 z" fill="#fff" stroke="#334155" stroke-width="1.5"/></marker>
+<filter id="s" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.14"/></filter>
+</defs>
+<rect width="2000" height="1265" fill="#ffffff"/>
+<rect x="0" y="0" width="2000" height="104" fill="#ede9fe"/><rect x="0" y="104" width="2000" height="4" fill="#7c3aed"/><circle cx="64" cy="52" r="28" fill="#7c3aed"/><text x="64" y="63" text-anchor="middle" font-size="30" font-weight="800" fill="#fff">4</text><text x="112" y="47" font-size="32" font-weight="800" fill="#0f172a">Code Diagram</text><text x="112" y="80" font-size="18" fill="#334155">¿Cómo están organizadas las clases, interfaces y elementos de código?</text><text x="1960" y="58" text-anchor="end" font-size="18" font-weight="800" fill="#7c3aed">ALAFE · Modelo C4</text>
+<rect x="60" y="140" width="560" height="218" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5" filter="url(#s)"/>
+<path d="M60,184 L60,150 Q60,140 70,140 L610,140 Q620,140 620,150 L620,184 Z" fill="#ede9fe" stroke="none"/>
+<line x1="60" y1="184" x2="620" y2="184" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="340.0" y="157" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«controller» : ControllerBase  ·  /api/eventos</text>
+<text x="340.0" y="176" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">EventosController</text>
+<text x="74" y="199" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Get(agendaId, desdeLocal, hastaLocal, …): EventoResumenDto[]</text>
+<text x="74" y="219" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ GetById(id): EventoDetalleDto</text>
+<text x="74" y="239" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Create(request): EventoDetalleDto</text>
+<text x="74" y="259" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Update(id, request): EventoDetalleDto</text>
+<text x="74" y="279" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Confirmar(id, request): EventoDetalleDto</text>
+<text x="74" y="299" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Cancelar(id, request): EventoDetalleDto</text>
+<text x="74" y="319" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Reactivar(id, request): EventoDetalleDto</text>
+<text x="74" y="339" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Delete(id): IActionResult</text>
+<rect x="60" y="390" width="560" height="218" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5" filter="url(#s)"/>
+<path d="M60,434 L60,400 Q60,390 70,390 L610,390 Q620,390 620,400 L620,434 Z" fill="#ede9fe" stroke="none"/>
+<line x1="60" y1="434" x2="620" y2="434" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="340.0" y="407" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«interface»</text>
+<text x="340.0" y="426" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">IEventoService</text>
+<text x="74" y="449" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ GetEventosAsync(agendaId, desdeLocal, hastaLocal, …): EventoResumenDto[]</text>
+<text x="74" y="469" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ GetEventoByIdAsync(id): EventoDetalleDto</text>
+<text x="74" y="489" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ CreateAsync(request): EventoDetalleDto</text>
+<text x="74" y="509" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ UpdateAsync(id, request): EventoDetalleDto</text>
+<text x="74" y="529" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ ConfirmarAsync(id, request): EventoDetalleDto</text>
+<text x="74" y="549" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ CancelarAsync(id, request): EventoDetalleDto</text>
+<text x="74" y="569" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ ReactivarAsync(id, request): EventoDetalleDto</text>
+<text x="74" y="589" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ DeleteAsync(id): void</text>
+<rect x="60" y="640" width="560" height="98" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5" filter="url(#s)"/>
+<path d="M60,684 L60,650 Q60,640 70,640 L610,640 Q620,640 620,650 L620,684 Z" fill="#ede9fe" stroke="none"/>
+<line x1="60" y1="684" x2="620" y2="684" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="340.0" y="657" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«service» : IEventoService</text>
+<text x="340.0" y="676" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">EventoService</text>
+<text x="74" y="699" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ EventoService(db, currentUser, agendaAccess, timeHelper)</text>
+<text x="74" y="719" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">implementa los 8 métodos de IEventoService</text>
+<rect x="1380" y="140" width="560" height="118" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5" filter="url(#s)"/>
+<path d="M1380,184 L1380,150 Q1380,140 1390,140 L1930,140 Q1940,140 1940,150 L1940,184 Z" fill="#ede9fe" stroke="none"/>
+<line x1="1380" y1="184" x2="1940" y2="184" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="1660.0" y="157" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«controller» : ControllerBase  ·  /api/eventos/{eventoId}/movimientos</text>
+<text x="1660.0" y="176" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">MovimientosController</text>
+<text x="1394" y="199" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ GetByEvento(eventoId): EventoMovimientosResponseDto</text>
+<text x="1394" y="219" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Create(eventoId, request): EventoMovimientosResponseDto</text>
+<text x="1394" y="239" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Anular(eventoId, movimientoId, request): EventoMovimientosResponseDto</text>
+<rect x="1380" y="390" width="560" height="118" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5" filter="url(#s)"/>
+<path d="M1380,434 L1380,400 Q1380,390 1390,390 L1930,390 Q1940,390 1940,400 L1940,434 Z" fill="#ede9fe" stroke="none"/>
+<line x1="1380" y1="434" x2="1940" y2="434" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="1660.0" y="407" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«interface»</text>
+<text x="1660.0" y="426" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">IMovimientoService</text>
+<text x="1394" y="449" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ GetByEventoAsync(eventoId): EventoMovimientosResponseDto</text>
+<text x="1394" y="469" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ CreateAsync(eventoId, request): EventoMovimientosResponseDto</text>
+<text x="1394" y="489" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ AnularAsync(eventoId, movimientoId, request): EventoMovimientosResponseDto</text>
+<rect x="1380" y="640" width="560" height="98" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5" filter="url(#s)"/>
+<path d="M1380,684 L1380,650 Q1380,640 1390,640 L1930,640 Q1940,640 1940,650 L1940,684 Z" fill="#ede9fe" stroke="none"/>
+<line x1="1380" y1="684" x2="1940" y2="684" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="1660.0" y="657" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«service» : IMovimientoService</text>
+<text x="1660.0" y="676" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">MovimientoService</text>
+<text x="1394" y="699" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ MovimientoService(db, currentUser, agendaAccess, timeHelper)</text>
+<text x="1394" y="719" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">implementa los 3 métodos; recalcula Evento.MontoPagado</text>
+<rect x="720" y="140" width="560" height="178" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="2.5" filter="url(#s)"/>
+<path d="M720,184 L720,150 Q720,140 730,140 L1270,140 Q1280,140 1280,150 L1280,184 Z" fill="#e2e8f0" stroke="none"/>
+<line x1="720" y1="184" x2="1280" y2="184" stroke="#64748b" stroke-width="1.5"/>
+<text x="1000.0" y="157" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«interface» · Security</text>
+<text x="1000.0" y="176" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">ICurrentUserService</text>
+<text x="734" y="199" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ UsuarioId: int?</text>
+<text x="734" y="219" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ PropietarioId: int?</text>
+<text x="734" y="239" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ RolId: int?</text>
+<text x="734" y="259" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ EsPropietario: bool</text>
+<text x="734" y="279" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ TokenVersion: int?</text>
+<text x="734" y="299" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ IsAuthenticated: bool</text>
+<rect x="720" y="348" width="560" height="98" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="2.5" filter="url(#s)"/>
+<path d="M720,392 L720,358 Q720,348 730,348 L1270,348 Q1280,348 1280,358 L1280,392 Z" fill="#e2e8f0" stroke="none"/>
+<line x1="720" y1="392" x2="1280" y2="392" stroke="#64748b" stroke-width="1.5"/>
+<text x="1000.0" y="365" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«helper»</text>
+<text x="1000.0" y="384" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">EventoTimeZoneHelper</text>
+<text x="734" y="407" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">conversiones y validaciones de zona horaria</text>
+<text x="734" y="427" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">(hora local ↔ UTC) usadas por eventos y movimientos</text>
+<rect x="720" y="476" width="560" height="158" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="2.5" filter="url(#s)"/>
+<path d="M720,520 L720,486 Q720,476 730,476 L1270,476 Q1280,476 1280,486 L1280,520 Z" fill="#e2e8f0" stroke="none"/>
+<line x1="720" y1="520" x2="1280" y2="520" stroke="#64748b" stroke-width="1.5"/>
+<text x="1000.0" y="493" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«interface» · Security</text>
+<text x="1000.0" y="512" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">IAgendaAccessService</text>
+<text x="734" y="535" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ QueryAccessibleAgendas(): IQueryable&lt;Agenda&gt;</text>
+<text x="734" y="555" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ QueryAccessibleAgendas(usuarioId): IQueryable&lt;Agenda&gt;</text>
+<text x="734" y="575" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ CanAccessAsync(agendaId): bool</text>
+<text x="734" y="595" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ GetAccessibleAgendaAsync(agendaId): Agenda</text>
+<text x="734" y="615" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ GetAccessibleAgendaAsync(agendaId, tracking, includeInactive): Agenda</text>
+<rect x="720" y="664" width="560" height="98" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="2.5" filter="url(#s)"/>
+<path d="M720,708 L720,674 Q720,664 730,664 L1270,664 Q1280,664 1280,674 L1280,708 Z" fill="#e2e8f0" stroke="none"/>
+<line x1="720" y1="708" x2="1280" y2="708" stroke="#64748b" stroke-width="1.5"/>
+<text x="1000.0" y="681" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«service» : IAgendaAccessService</text>
+<text x="1000.0" y="700" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">AgendaAccessService</text>
+<text x="734" y="723" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">usa AlafeDbContext e ICurrentUserService</text>
+<text x="734" y="743" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">titular: todas sus agendas · colaborador: UsuarioAgendas</text>
+<path d="M280.0,358 L280.0,390" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M280.0,640 L280.0,608" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#r)"/>
+<path d="M1600.0,258 L1600.0,390" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1600.0,640 L1600.0,508" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#r)"/>
+<path d="M940.0,664 L940.0,634" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#r)"/>
+<path d="M620,660 L645,660 L645,229 L720,229" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M620,690 L668,690 L668,397 L720,397" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M620,720 L691,720 L691,555 L720,555" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1380,660 L1355,660 L1355,229 L1280,229" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1380,690 L1332,690 L1332,397 L1280,397" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1380,720 L1309,720 L1309,555 L1280,555" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="626" y="652" font-size="11" font-weight="400" fill="#334155" text-anchor="start" font-style="italic">usa</text>
+<rect x="70" y="870" width="340" height="238" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2.5" filter="url(#s)"/>
+<path d="M70,914 L70,880 Q70,870 80,870 L400,870 Q410,870 410,880 L410,914 Z" fill="#dcfce7" stroke="none"/>
+<line x1="70" y1="914" x2="410" y2="914" stroke="#16a34a" stroke-width="1.5"/>
+<text x="240.0" y="887" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«DbContext»</text>
+<text x="240.0" y="906" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">AlafeDbContext</text>
+<text x="84" y="929" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ AlafeDbContext(options)</text>
+<text x="84" y="949" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Agendas: DbSet&lt;Agenda&gt;</text>
+<text x="84" y="969" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Clientes: DbSet&lt;Cliente&gt;</text>
+<text x="84" y="989" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Eventos: DbSet&lt;Evento&gt;</text>
+<text x="84" y="1009" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Movimientos: DbSet&lt;Movimiento&gt;</text>
+<text x="84" y="1029" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ UsuarioAgendas: DbSet&lt;UsuarioAgenda&gt;</text>
+<text x="84" y="1049" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Usuarios: DbSet&lt;Usuario&gt;</text>
+<text x="84" y="1069" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Propietarios: DbSet&lt;Propietario&gt;</text>
+<text x="84" y="1089" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Monedas: DbSet&lt;Moneda&gt;</text>
+<path d="M200,738 L200,870" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="212" y="815" font-size="11.5" font-weight="400" fill="#334155" text-anchor="start" font-style="italic">EF Core</text>
+<path d="M1000.0,762 L1000.0,800 L300,800 L300,870" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1660.0,738 L1660.0,818 L350,818 L350,870" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="440" y="835" width="1515" height="350" rx="14" fill="#fcfaff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="8 5"/>
+<text x="460" y="856" font-size="12.5" font-weight="800" fill="#7c3aed" text-anchor="start">Models/ · entidades principales del flujo (expuestas como DbSet&lt;T&gt;)</text>
+<path d="M410,980 L440,980" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="460" y="870" width="340" height="178" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5" filter="url(#s)"/>
+<path d="M460,914 L460,880 Q460,870 470,870 L790,870 Q800,870 800,880 L800,914 Z" fill="#ede9fe" stroke="none"/>
+<line x1="460" y1="914" x2="800" y2="914" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="630.0" y="887" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«entity»</text>
+<text x="630.0" y="906" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">Cliente</text>
+<text x="474" y="929" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Id: int</text>
+<text x="474" y="949" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ PropietarioId: int</text>
+<text x="474" y="969" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ NombreCompleto: string</text>
+<text x="474" y="989" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Telefono: string</text>
+<text x="474" y="1009" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Correo: string?</text>
+<text x="474" y="1029" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Activo: bool</text>
+<rect x="840" y="870" width="340" height="278" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5" filter="url(#s)"/>
+<path d="M840,914 L840,880 Q840,870 850,870 L1170,870 Q1180,870 1180,880 L1180,914 Z" fill="#ede9fe" stroke="none"/>
+<line x1="840" y1="914" x2="1180" y2="914" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="1010.0" y="887" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«entity»</text>
+<text x="1010.0" y="906" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">Evento</text>
+<text x="854" y="929" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Id: int</text>
+<text x="854" y="949" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ PropietarioId: int</text>
+<text x="854" y="969" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ AgendaId: int</text>
+<text x="854" y="989" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ ClienteId: int?</text>
+<text x="854" y="1009" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Titulo: string</text>
+<text x="854" y="1029" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Estado: string</text>
+<text x="854" y="1049" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ InicioLocal: DateTime</text>
+<text x="854" y="1069" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ FinLocal: DateTime</text>
+<text x="854" y="1089" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ MontoTotal: decimal</text>
+<text x="854" y="1109" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ AnticipoMonto: decimal</text>
+<text x="854" y="1129" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ MontoPagado: decimal</text>
+<rect x="1220" y="870" width="340" height="278" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5" filter="url(#s)"/>
+<path d="M1220,914 L1220,880 Q1220,870 1230,870 L1550,870 Q1560,870 1560,880 L1560,914 Z" fill="#ede9fe" stroke="none"/>
+<line x1="1220" y1="914" x2="1560" y2="914" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="1390.0" y="887" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«entity»</text>
+<text x="1390.0" y="906" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">Movimiento</text>
+<text x="1234" y="929" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Id: int</text>
+<text x="1234" y="949" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ PropietarioId: int</text>
+<text x="1234" y="969" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ EventoId: int</text>
+<text x="1234" y="989" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Tipo: string</text>
+<text x="1234" y="1009" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Concepto: string</text>
+<text x="1234" y="1029" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ MetodoPago: string</text>
+<text x="1234" y="1049" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ MonedaCodigo: string</text>
+<text x="1234" y="1069" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ MontoOriginal: decimal</text>
+<text x="1234" y="1089" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ TipoCambio: decimal</text>
+<text x="1234" y="1109" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ MontoEquivalente: decimal</text>
+<text x="1234" y="1129" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Anulado: bool</text>
+<rect x="1600" y="870" width="340" height="218" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5" filter="url(#s)"/>
+<path d="M1600,914 L1600,880 Q1600,870 1610,870 L1930,870 Q1940,870 1940,880 L1940,914 Z" fill="#ede9fe" stroke="none"/>
+<line x1="1600" y1="914" x2="1940" y2="914" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="1770.0" y="887" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">«entity»</text>
+<text x="1770.0" y="906" font-size="16" font-weight="800" fill="#0f172a" text-anchor="middle">Agenda</text>
+<text x="1614" y="929" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Id: int</text>
+<text x="1614" y="949" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ PropietarioId: int</text>
+<text x="1614" y="969" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Nombre: string</text>
+<text x="1614" y="989" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ MonedaCodigo: string</text>
+<text x="1614" y="1009" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ ZonaHoraria: string</text>
+<text x="1614" y="1029" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ ExigirAnticipoParaConfirmar: bool</text>
+<text x="1614" y="1049" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ PermitirTraslapes: bool</text>
+<text x="1614" y="1069" font-size="11.5" font-weight="400" fill="#0f172a" text-anchor="start" font-family="Consolas,'SFMono-Regular','Courier New',monospace">+ Activo: bool</text>
+<path d="M840,915 L800,915" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="820" y="908" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">0..1</text>
+<path d="M1220,915 L1180,915" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="1200" y="908" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">N:1</text>
+<path d="M1560,935 L1600,935" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="1580" y="928" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">N:1</text>
+<path d="M1010,1148 L1010,1166 L1770,1166 L1770,1088" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="1390" y="1180" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" font-style="italic">Evento → Agenda (N:1)</text>
+<text x="60" y="1215" font-size="12.5" font-weight="500" fill="#475569" text-anchor="start">Todos los métodos asíncronos devuelven Task&lt;…&gt; y reciben CancellationToken ct (se omiten por brevedad). Flecha sólida = usa/depende de · flecha punteada con triángulo = implementa.</text>
+<text x="60" y="1236" font-size="12.5" font-weight="500" fill="#475569" text-anchor="start">Las entidades tienen más campos (RowVersion, Moneda, UTC…); Evento no declara una colección Movimientos: la relación N:1 se configura desde Movimiento (clave compuesta con PropietarioId).</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTozNjhmZDkwNC1hNTdkLTQ2NjMtODg1Zi00YmRmNzA1NDM0ZjIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaNOBpUPWH7BSq+oiKj00riYAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpmNjIwY2EyNC1hMGVmLTQ4MTAtYTdjMy0zNDE5YWMzZmY4MjdscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo73Cc15/vGWMsxYCtPe4n3AAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggpbsO5lFCXofvyIRwHSnXIJHEVA7BAQre16PJx0GmwXqkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaNUYu4fFkBO1kRznNDa5iiUAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIDi/Eh//mRNlZXpc6fFjz7eJH1g7DauBPORT1EEJgx5iZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GXgPZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjM2OGZkOTA0LWE1N2QtNDY2My04ODVmLTRiZGY3MDU0MzRmMi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjM2ZjgwY2EwLTZiMTUtNGQ4NC05YjQ1LWNjNjYyYjYxMTI0MnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCluw7mUUJeh+/IhHAdKdcgkcRUDsEBCt7Xo8nHQabBeqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggcUiUmoi73UDr33v64qbUu85I3PB8vt7FlsUwXbDa7bqiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggMNhFZZCIV4p6rsrrMmRbcqWEUCwiem36H1d1RnYs7ZN0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQNnuiQ1ON30K3npDMlSkY/m3qnQwH86EPjVnmddwxFMwWYNALNtrEGoLHIB61UWHiTs3kgjuqkPkdZNuDbhQdx8=</c2pa:manifest></metadata></svg>
