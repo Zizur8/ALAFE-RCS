@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1420 1000" width="1420" height="1000" role="img" aria-labelledby="t d" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+<title id="t">C4 Nivel 3 — Diagrama de Componentes de la API .NET 10 de ALAFE</title><desc id="d">Pipeline de middlewares, controladores, servicios de aplicación, componentes de soporte y AlafeDbContext hacia SQL Server.</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+<marker id="r" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="11" markerHeight="11" orient="auto"><path d="M1,1 L11,6 L1,11 z" fill="#fff" stroke="#334155" stroke-width="1.5"/></marker>
+<filter id="s" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.14"/></filter>
+</defs>
+<rect width="1420" height="1000" fill="#ffffff"/>
+<rect x="0" y="0" width="1420" height="104" fill="#ffedd5"/><rect x="0" y="104" width="1420" height="4" fill="#ea580c"/><circle cx="64" cy="52" r="28" fill="#ea580c"/><text x="64" y="63" text-anchor="middle" font-size="30" font-weight="800" fill="#fff">3</text><text x="112" y="47" font-size="32" font-weight="800" fill="#0f172a">Component Diagram</text><text x="112" y="80" font-size="18" fill="#334155">¿Cómo está estructurada internamente la API .NET 10?</text><text x="1380" y="58" text-anchor="end" font-size="18" font-weight="800" fill="#ea580c">ALAFE · Modelo C4</text>
+<rect x="30" y="128" width="1360" height="812" rx="18" fill="#fffbf7" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 6"/>
+<text x="50" y="152" font-size="15" font-weight="800" fill="#ea580c" text-anchor="start">API Backend · ASP.NET Core Web API (.NET 10)</text>
+<text x="60" y="178" font-size="13" font-weight="800" fill="#9a3412" text-anchor="start">1 · Middlewares (pipeline HTTP, en orden de ejecución)</text>
+<rect x="60" y="190" width="170" height="76" rx="12" fill="#ffe4e6" stroke="#e11d48" stroke-width="2" filter="url(#s)"/>
+<text x="145.0" y="226.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">Forwarded Headers</text>
+<text x="145.0" y="244.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">X-Forwarded-For / -Proto</text>
+<path d="M230,228 L250,228" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="250" y="190" width="170" height="76" rx="12" fill="#ffe4e6" stroke="#e11d48" stroke-width="2" filter="url(#s)"/>
+<text x="335.0" y="226.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">ExceptionMiddleware</text>
+<text x="335.0" y="244.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">manejo central de errores</text>
+<path d="M420,228 L440,228" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="440" y="190" width="170" height="76" rx="12" fill="#ffe4e6" stroke="#e11d48" stroke-width="2" filter="url(#s)"/>
+<text x="525.0" y="226.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">HTTPS · Static Files</text>
+<text x="525.0" y="244.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">sirve la SPA (wwwroot)</text>
+<path d="M610,228 L630,228" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="630" y="190" width="170" height="76" rx="12" fill="#ffe4e6" stroke="#e11d48" stroke-width="2" filter="url(#s)"/>
+<text x="715.0" y="226.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">Routing · CORS</text>
+<text x="715.0" y="244.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">enrutamiento y orígenes</text>
+<path d="M800,228 L820,228" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="820" y="190" width="170" height="76" rx="12" fill="#ffe4e6" stroke="#e11d48" stroke-width="2" filter="url(#s)"/>
+<text x="905.0" y="226.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">Rate Limiting</text>
+<text x="905.0" y="244.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">límites por IP en /api/auth</text>
+<path d="M990,228 L1010,228" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="1010" y="190" width="170" height="76" rx="12" fill="#ffe4e6" stroke="#e11d48" stroke-width="2" filter="url(#s)"/>
+<text x="1095.0" y="226.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">Authentication</text>
+<text x="1095.0" y="244.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">JWT Bearer</text>
+<path d="M1180,228 L1200,228" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="1200" y="190" width="170" height="76" rx="12" fill="#ffe4e6" stroke="#e11d48" stroke-width="2" filter="url(#s)"/>
+<text x="1285.0" y="226.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">Authorization</text>
+<text x="1285.0" y="244.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">políticas por permiso</text>
+<path d="M725,266 L725,306" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="737" y="291" font-size="11.5" font-weight="400" fill="#334155" text-anchor="start" font-style="italic">solicitud autorizada</text>
+<text x="60" y="318" font-size="13" font-weight="800" fill="#9a3412" text-anchor="start">2 · Controllers (backend/Controllers/)</text>
+<rect x="60" y="328" width="244" height="56" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2" filter="url(#s)"/>
+<text x="182.0" y="354.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">AuthController</text>
+<text x="182.0" y="372.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">/api/auth</text>
+<rect x="326" y="328" width="244" height="56" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2" filter="url(#s)"/>
+<text x="448.0" y="354.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">HealthController</text>
+<text x="448.0" y="372.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">/api/health</text>
+<rect x="592" y="328" width="244" height="56" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2" filter="url(#s)"/>
+<text x="714.0" y="354.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">CatalogosController</text>
+<text x="714.0" y="372.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">/api/catalogos</text>
+<rect x="858" y="328" width="244" height="56" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2" filter="url(#s)"/>
+<text x="980.0" y="354.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">AgendasController</text>
+<text x="980.0" y="372.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">/api/agendas</text>
+<rect x="1124" y="328" width="244" height="56" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2" filter="url(#s)"/>
+<text x="1246.0" y="354.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">ConfiguracionController</text>
+<text x="1246.0" y="372.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">/api/configuracion</text>
+<rect x="60" y="396" width="244" height="56" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2" filter="url(#s)"/>
+<text x="182.0" y="422.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">ClientesController</text>
+<text x="182.0" y="440.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">/api/clientes</text>
+<rect x="326" y="396" width="244" height="56" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2" filter="url(#s)"/>
+<text x="448.0" y="422.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">EventosController</text>
+<text x="448.0" y="440.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">/api/eventos</text>
+<rect x="592" y="396" width="244" height="56" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2" filter="url(#s)"/>
+<text x="714.0" y="422.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">MovimientosController</text>
+<text x="714.0" y="440.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">/api/eventos/{id}/movimientos</text>
+<rect x="858" y="396" width="244" height="56" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2" filter="url(#s)"/>
+<text x="980.0" y="422.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">UsuariosController</text>
+<text x="980.0" y="440.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">/api/usuarios</text>
+<rect x="1124" y="396" width="244" height="56" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2" filter="url(#s)"/>
+<text x="1246.0" y="422.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">RolesController</text>
+<text x="1246.0" y="440.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">/api/roles</text>
+<path d="M725,452 L725,500" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="737" y="481" font-size="11.5" font-weight="400" fill="#334155" text-anchor="start" font-style="italic">usan interfaces de servicio (DI)</text>
+<text x="60" y="512" font-size="13" font-weight="800" fill="#9a3412" text-anchor="start">3 · Services (interfaz → implementación)</text>
+<rect x="60" y="522" width="244" height="56" rx="12" fill="#ffedd5" stroke="#ea580c" stroke-width="2" filter="url(#s)"/>
+<text x="182.0" y="548.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">AuthService</text>
+<text x="182.0" y="566.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">IAuthService</text>
+<rect x="326" y="522" width="244" height="56" rx="12" fill="#ffedd5" stroke="#ea580c" stroke-width="2" filter="url(#s)"/>
+<text x="448.0" y="548.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">CatalogoService</text>
+<text x="448.0" y="566.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">ICatalogoService</text>
+<rect x="592" y="522" width="244" height="56" rx="12" fill="#ffedd5" stroke="#ea580c" stroke-width="2" filter="url(#s)"/>
+<text x="714.0" y="548.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">RolService</text>
+<text x="714.0" y="566.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">IRolService</text>
+<rect x="858" y="522" width="244" height="56" rx="12" fill="#ffedd5" stroke="#ea580c" stroke-width="2" filter="url(#s)"/>
+<text x="980.0" y="548.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">UsuarioService</text>
+<text x="980.0" y="566.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">IUsuarioService</text>
+<rect x="1124" y="522" width="244" height="56" rx="12" fill="#ffedd5" stroke="#ea580c" stroke-width="2" filter="url(#s)"/>
+<text x="1246.0" y="548.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">ClienteService</text>
+<text x="1246.0" y="566.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">IClienteService</text>
+<rect x="194" y="590" width="244" height="56" rx="12" fill="#ffedd5" stroke="#ea580c" stroke-width="2" filter="url(#s)"/>
+<text x="316.0" y="616.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">ConfiguracionService</text>
+<text x="316.0" y="634.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">IConfiguracionService</text>
+<rect x="460" y="590" width="244" height="56" rx="12" fill="#ffedd5" stroke="#ea580c" stroke-width="2" filter="url(#s)"/>
+<text x="582.0" y="616.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">AgendaAdministrationService</text>
+<text x="582.0" y="634.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">IAgendaAdministrationService</text>
+<rect x="726" y="590" width="244" height="56" rx="12" fill="#ffedd5" stroke="#ea580c" stroke-width="2" filter="url(#s)"/>
+<text x="848.0" y="616.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">EventoService</text>
+<text x="848.0" y="634.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">IEventoService</text>
+<rect x="992" y="590" width="244" height="56" rx="12" fill="#ffedd5" stroke="#ea580c" stroke-width="2" filter="url(#s)"/>
+<text x="1114.0" y="616.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">MovimientoService</text>
+<text x="1114.0" y="634.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">IMovimientoService</text>
+<path d="M250,646 L250,714" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="262" y="684" font-size="11.5" font-weight="400" fill="#334155" text-anchor="start" font-style="italic">EF Core / LINQ</text>
+<rect x="60" y="714" width="380" height="76" rx="12" fill="#ede9fe" stroke="#7c3aed" stroke-width="2.5" filter="url(#s)"/>
+<text x="250" y="746" font-size="15" font-weight="800" fill="#0f172a" text-anchor="middle">AlafeDbContext</text>
+<text x="250" y="768" font-size="11.5" font-weight="400" fill="#475569" text-anchor="middle" font-family="Consolas,'SFMono-Regular','Courier New',monospace">DbSet&lt;T&gt; + IEntityTypeConfiguration&lt;T&gt;</text>
+<path d="M250,790 L250,852" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="262" y="826" font-size="11.5" font-weight="400" fill="#334155" text-anchor="start" font-style="italic">TCP 1433</text>
+<path d="M60,866 L60,918 A190.0,14 0 0 0 440,918 L440,866 Z" fill="#dcfce7" stroke="#16a34a" stroke-width="2.5" filter="url(#s)"/><ellipse cx="250.0" cy="866" rx="190.0" ry="14" fill="#dcfce7" stroke="#16a34a" stroke-width="2.5"/>
+<text x="250" y="896" font-size="15" font-weight="800" fill="#0f172a" text-anchor="middle">SQL Server 2022</text>
+<text x="250" y="915" font-size="11.5" font-weight="400" fill="#475569" text-anchor="middle">[Base de datos]</text>
+<path d="M1100,646 L1100,700" fill="none" stroke="#334155" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="1112" y="678" font-size="11.5" font-weight="400" fill="#334155" text-anchor="start" font-style="italic">usan</text>
+<rect x="500" y="700" width="870" height="230" rx="14" fill="#ffffff" stroke="#94a3b8" stroke-width="2" stroke-dasharray="8 5"/>
+<text x="516" y="724" font-size="13" font-weight="800" fill="#64748b" text-anchor="start">Soporte transversal (Security/ · Services/Rules/)</text>
+<rect x="516" y="740" width="196" height="68" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2" filter="url(#s)"/>
+<text x="614.0" y="772.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">ICurrentUserService</text>
+<text x="614.0" y="790.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">contexto del usuario (JWT)</text>
+<rect x="732" y="740" width="196" height="68" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2" filter="url(#s)"/>
+<text x="830.0" y="772.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">IAgendaAccessService</text>
+<text x="830.0" y="790.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">agendas accesibles por usuario</text>
+<rect x="948" y="740" width="196" height="68" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2" filter="url(#s)"/>
+<text x="1046.0" y="772.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">IJwtTokenService</text>
+<text x="1046.0" y="790.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">generación de tokens JWT</text>
+<rect x="1164" y="740" width="196" height="68" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2" filter="url(#s)"/>
+<text x="1262.0" y="772.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">PermissionPolicyProvider</text>
+<text x="1262.0" y="790.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">+ PermissionAuthorizationHandler</text>
+<rect x="516" y="830" width="196" height="68" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2" filter="url(#s)"/>
+<text x="614.0" y="862.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">EventoTimeZoneHelper</text>
+<text x="614.0" y="880.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">conversión hora local ↔ UTC</text>
+<rect x="732" y="830" width="196" height="68" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2" filter="url(#s)"/>
+<text x="830.0" y="862.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">CurrencyConversion</text>
+<text x="830.0" y="880.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">+ Services/Rules/ (reglas)</text>
+<rect x="948" y="830" width="196" height="68" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2" filter="url(#s)"/>
+<text x="1046.0" y="862.0" font-size="13.5" font-weight="700" fill="#0f172a" text-anchor="middle">ClientActivityQuery</text>
+<text x="1046.0" y="880.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">consulta auxiliar (no es repo)</text>
+<text x="60" y="968" font-size="13" font-weight="600" fill="#9a3412" text-anchor="start">Sin capa de repositorios: los servicios de aplicación inyectan AlafeDbContext directamente (EF Core).</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo3Zjc0NzBiMC00YmEwLTRjNTEtOWFjZC00NDQyZTlmMTBlZTIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaOQ9iUjqQJ7kMXw6WKZ4ZwAAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDoxNjQ1ZGFkOC0xODZjLTQ5MTgtYTBjNy05ZjIwODFhMjc3M2RscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoavrdPuWGNCkp2uI2NBvC9wAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggN9pyTa+gfSUS1JsmYMYLjun0Fs96nI6ZcTGsF/6WaLqkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaG9GX9jnQO9RTFjNdT2tkxQAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIIP6poJGV+hZAQcA2/DPQOp4GowbXliRRiFSCEc/FH9mZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GUm0Zmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjdmNzQ3MGIwLTRiYTAtNGM1MS05YWNkLTQ0NDJlOWYxMGVlMi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmU4OTE2MWNhLWE4N2QtNGQxZS1hMjMzLTUyNmIwN2MyMjVlNHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCA32nJNr6B9JRLUmyZgxguO6fQWz3qcjplxMawX/pZouqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggoN4qXRjU70wsJrqDwu+W7EVASoSgxbY2JHLhcifD2ImiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggAYCkLeXdpFw5zP9FYcaK70/qTOW8i3ZaQA/HXWNq+Fp0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQKAf5SkxQTOgzWM35hHV0/gpD6W7AHXjQMl0JFRf3LviUw6qMzaKindv/tnJdCIZsTelpsZGykoBeYsGIUieH0s=</c2pa:manifest></metadata></svg>
