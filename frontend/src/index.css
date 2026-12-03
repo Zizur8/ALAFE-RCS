@@ -25,12 +25,19 @@
   --brand-cyan: #16aeb8;
   --success: #14765b;
   --success-soft: #e7f4ee;
+  --warning: #9a6700;
+  --warning-soft: #fff4d7;
+  --danger: #b42338;
+  --danger-soft: #fcebec;
   --green: var(--accent);
   --green-deep: var(--accent-strong);
   --green-soft: var(--accent-soft);
   --field: #fff;
   --mark-stroke: #fff;
   --shadow: 0 26px 70px rgb(16 36 58 / 10%), 0 2px 8px rgb(16 36 58 / 4%);
+  --tap-target-min: 44px;
+  --field-font-mobile: 16px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 :root[data-theme='dark'] {
@@ -49,6 +56,10 @@
   --brand-cyan: #55c6ce;
   --success: #71d1aa;
   --success-soft: #1d3a32;
+  --warning: #f5c451;
+  --warning-soft: #3f331c;
+  --danger: #ff8f9c;
+  --danger-soft: #43242b;
   --green: var(--accent);
   --green-deep: var(--accent-strong);
   --green-soft: var(--accent-soft);

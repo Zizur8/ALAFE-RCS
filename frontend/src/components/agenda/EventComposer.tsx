@@ -121,7 +121,7 @@ export default function EventComposer(props: EventComposerProps) {
     costoBase: '',
     horasExtra: '0',
     costoHoraExtra: '',
-    anticipo: '0',
+    anticipo: '',
     anticipoMoneda: props.monedaCodigo,
     tipoCambio: '',
     notas: '',
@@ -176,7 +176,7 @@ export default function EventComposer(props: EventComposerProps) {
             costoBase: '',
             horasExtra: '0',
             costoHoraExtra: '',
-            anticipo: '0',
+            anticipo: '',
             anticipoMoneda: props.monedaCodigo,
             tipoCambio: '',
             notas: '',
@@ -223,7 +223,7 @@ export default function EventComposer(props: EventComposerProps) {
       ) / 100,
     [form.costoBase, form.horasExtra, form.costoHoraExtra],
   )
-  const advance = Number(form.anticipo) || 0
+  const advance = form.anticipo.trim() === '' ? 0 : Number(form.anticipo)
   const paid = calculateEquivalent(advance, form.anticipoMoneda, effectiveCurrency, Number(form.tipoCambio) || 0)
   const displayedTotal = total
   const displayedPaid = isEdit && detail ? detail.montoPagado : paid
@@ -632,16 +632,21 @@ export default function EventComposer(props: EventComposerProps) {
                     : error.message}
                 </p>
                 {error.code === 'HORA_LOCAL_AMBIGUA' && (
-                  <label>
+                  <label className="composer-field">
                     Hora local repetida
-                    <select
-                      value={ambiguity}
-                      onChange={(e) => setAmbiguity(e.target.value as DesambiguacionDst)}
-                    >
-                      <option value="">Selecciona una ocurrencia</option>
-                      <option value="Antes">Antes</option>
-                      <option value="Despues">Después</option>
-                    </select>
+                    <span className="composer-select-wrap">
+                      <select
+                        value={ambiguity}
+                        onChange={(e) => setAmbiguity(e.target.value as DesambiguacionDst)}
+                      >
+                        <option value="">Selecciona una ocurrencia</option>
+                        <option value="Antes">Antes</option>
+                        <option value="Despues">Después</option>
+                      </select>
+                      <svg className="composer-select-wrap__chevron" aria-hidden="true" viewBox="0 0 16 16">
+                        <path d="M4.2 6.2 8 10l3.8-3.8" />
+                      </svg>
+                    </span>
                   </label>
                 )}
                 {error.code === 'CONCURRENCY_CONFLICT' && (
