@@ -3,6 +3,7 @@
   inset: 0;
   z-index: 1200;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 20px;
   background: rgb(22 36 51 / 48%);
@@ -12,6 +13,8 @@
   display: flex;
   flex-direction: column;
   width: min(1160px, 100%);
+  max-width: 100%;
+  min-width: 0;
   max-height: min(92vh, 920px);
   overflow: hidden;
   color: #162433;
@@ -20,6 +23,10 @@
   border-radius: 18px;
   box-shadow: 0 24px 70px rgb(22 36 51 / 24%);
   font-size: 14px;
+}
+
+.payments-body {
+  display: contents;
 }
 
 .payments-header {
@@ -33,6 +40,11 @@
   padding: 22px 26px 18px;
   background: #fff;
   border-bottom: 1px solid #eee8e0;
+}
+
+.payments-header__title {
+  min-width: 0;
+  flex: 1;
 }
 
 .payments-kicker {
@@ -140,7 +152,7 @@
 
 .payments-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
   padding: 4px;
   margin-bottom: 14px;
@@ -169,11 +181,15 @@
 .payments-field { display: grid; gap: 6px; min-width: 0; margin: 0 0 13px; color: #344653; font-size: 12px; font-weight: 650; }
 .payments-field > input,
 .payments-field > select,
+.payments-select-wrap select,
 .payments-field > textarea,
 .payments-annul-form textarea,
 .payments-ambiguity select {
   box-sizing: border-box;
+  display: block;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 42px;
   padding: 9px 11px;
   color: #162433;
@@ -185,17 +201,46 @@
   outline: none;
 }
 
+.payments-select-wrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.payments-select-wrap select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 36px;
+  cursor: pointer;
+}
+.payments-select-wrap__chevron {
+  position: absolute;
+  right: 11px;
+  width: 15px;
+  height: 15px;
+  color: #65727c;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
 .payments-field > textarea,
 .payments-annul-form textarea { min-height: 66px; resize: vertical; }
 .payments-field > input:focus,
 .payments-field > select:focus,
+.payments-select-wrap select:focus,
 .payments-field > textarea:focus,
 .payments-ambiguity select:focus { border-color: #a83b18; box-shadow: 0 0 0 3px rgb(168 59 24 / 10%); }
 
-.payments-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.payments-money-input { display: flex; align-items: center; min-height: 42px; overflow: hidden; border: 1px solid #d9dfe2; border-radius: 9px; }
+.payments-field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; }
+.payments-field-row--amount { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); }
+.payments-money-input { display: flex; align-items: center; min-width: 0; min-height: 42px; overflow: hidden; border: 1px solid #d9dfe2; border-radius: 9px; background: #fff; }
 .payments-money-input:focus-within { border-color: #a83b18; box-shadow: 0 0 0 3px rgb(168 59 24 / 10%); }
-.payments-money-input > span { padding: 0 0 0 11px; color: #77848d; }
+.payments-money-input > span { flex: 0 0 auto; padding: 0 0 0 11px; color: #52616c; font-size: 13px; font-weight: 700; }
 .payments-money-input input { width: 100%; min-width: 0; height: 40px; padding: 0 10px; color: #162433; background: transparent; border: 0; outline: 0; font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; }
 .payments-money-input input::-webkit-inner-spin-button,
 .payments-money-input input::-webkit-outer-spin-button { appearance: none; margin: 0; }
@@ -230,7 +275,7 @@
 .payments-date-group { min-width: 0; padding: 0; margin: 0 0 13px; border: 0; }
 .payments-method legend,
 .payments-date-group legend { padding: 0; margin-bottom: 7px; color: #344653; font-size: 12px; font-weight: 650; }
-.payments-method > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.payments-method > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .payments-method button { min-height: 43px; background: #faf7f2; border-color: #e9e2d9; }
 .payments-method button.is-active { color: #a83b18; background: #fff5ef; border-color: #dba991; }
 
@@ -325,15 +370,17 @@
 :root[data-theme='dark'] .payments-header h2 { color: var(--ink-strong); }
 :root[data-theme='dark'] .payments-field input,
 :root[data-theme='dark'] .payments-field select,
-:root[data-theme='dark'] .payments-field textarea { color: var(--ink-strong); background: var(--field); border-color: var(--line); }
+:root[data-theme='dark'] .payments-field textarea,
+:root[data-theme='dark'] .payments-money-input { color: var(--ink-strong); background: var(--field); border-color: var(--line); }
+:root[data-theme='dark'] .payments-money-input input { background: transparent; border: 0; }
+:root[data-theme='dark'] .payments-money-input > span,
+:root[data-theme='dark'] .payments-select-wrap__chevron { color: var(--muted); }
 :root[data-theme='dark'] .payments-submit { color: #102719; background: #8fdaa7; border-color: #8fdaa7; }
 :root[data-theme='dark'] .payments-submit:hover { background: #a8e7ba; }
 :root[data-theme='dark'] .payments-submit--refund { color: #2a1c13; background: #e1a06e; border-color: #e1a06e; }
 :root[data-theme='dark'] .payments-submit--refund:hover { background: #efb382; }
 
 @media (max-width: 420px) {
-  .payments-summary { grid-template-columns: 1fr 1fr; }
-  .payments-summary__balance { grid-column: 1 / -1; }
   .payments-field-row { gap: 8px; }
   .payments-movement__top { flex-direction: column; }
 }
@@ -344,10 +391,163 @@
 .payments-content { flex: 1 1 auto; min-height: 0; overflow: hidden; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); align-items: stretch; }
 .payments-form-panel, .payments-history { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .payments-history { scrollbar-gutter: stable; }
+
 @media (max-width: 760px) {
-  .payments-dialog { height: 90vh; max-height: 90vh; }
-  .payments-content { display: flex; flex-direction: column; overflow: auto; }
-  .payments-form-panel, .payments-history { flex: 0 0 auto; overflow: visible; }
+  .payments-backdrop {
+    align-items: end;
+    padding: 0;
+  }
+  .payments-dialog {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: 94vh;
+    max-height: 94dvh;
+    border-radius: 18px 18px 0 0;
+  }
+  .payments-header {
+    padding: 13px 16px 11px;
+    align-items: center;
+    gap: 12px;
+  }
+  .payments-header h2 {
+    margin-top: 3px;
+    font-size: 19px;
+    overflow-wrap: anywhere;
+  }
+  .payments-subtitle {
+    margin-top: 5px;
+    gap: 7px;
+    font-size: 12.5px;
+  }
+  .payments-close {
+    width: var(--tap-target-min);
+    height: var(--tap-target-min);
+    flex: 0 0 var(--tap-target-min);
+    border-radius: 11px;
+    touch-action: manipulation;
+  }
+  .payments-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: var(--safe-bottom);
+  }
+  .payments-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 9px 14px;
+  }
+  .payments-summary > div {
+    padding: 7px 8px;
+    gap: 3px;
+    border-radius: 10px;
+  }
+  .payments-summary span {
+    font-size: 11px;
+  }
+  .payments-summary strong {
+    font-size: 13.5px;
+    overflow-wrap: anywhere;
+  }
+  .payments-content {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 13px;
+    padding: 14px;
+    overflow: visible;
+  }
+  .payments-form-panel,
+  .payments-history {
+    flex: 0 0 auto;
+    padding: 14px;
+    overflow: visible;
+  }
+  .payments-field-row--amount {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .payments-exchange-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .payments-equivalent {
+    min-height: 0;
+    padding-bottom: 6px;
+  }
+  .payments-field {
+    font-size: 13px;
+  }
+  .payments-field > input,
+  .payments-field > select,
+  .payments-select-wrap select,
+  .payments-field > textarea,
+  .payments-money-input input,
+  .payments-annul-form textarea,
+  .payments-ambiguity select {
+    min-height: var(--tap-target-min);
+    font-size: var(--field-font-mobile);
+  }
+  .payments-field > textarea,
+  .payments-annul-form textarea {
+    min-height: 72px;
+  }
+  .payments-money-input {
+    min-height: var(--tap-target-min);
+  }
+  .payments-money-input input {
+    height: 42px;
+  }
+  .payments-tabs button,
+  .payments-method button,
+  .payments-settle-button,
+  .payments-submit,
+  .payments-annul-trigger,
+  .payments-cancel-button,
+  .payments-confirm-annul,
+  .payments-text-button {
+    min-height: var(--tap-target-min);
+    touch-action: manipulation;
+  }
+  .payments-annul-trigger {
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .payments-cancel-button,
+  .payments-confirm-annul {
+    padding: 0 13px;
+    font-size: 13px;
+  }
+  .payments-readonly-note {
+    padding: 0 14px 14px;
+  }
+}
+
+@media (max-width: 390px) {
+  .payments-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .payments-summary__balance {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 359px) {
+  .payments-date-group .payments-field-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .payments-annul-form > div {
+    flex-direction: column;
+  }
 }
 
 :root[data-theme='dark'] .payments-kicker,

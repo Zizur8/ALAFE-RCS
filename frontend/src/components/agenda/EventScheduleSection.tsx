@@ -79,55 +79,68 @@ export default function EventScheduleSection({
             </span>
           )}
         </div>
-        <div className="schedule-grid__line">
-          <strong>Inicio</strong>
-          <label className="composer-field">
-            Fecha
-            <input
-              data-field="fechaInicio"
-              aria-invalid={invalidFields.includes('fechaInicio')}
-              className={invalidFields.includes('fechaInicio') ? 'field-invalid' : undefined}
-              type="date"
-              value={form.fechaInicio}
-              onChange={(e) => onUpdate('fechaInicio', e.target.value)}
-            />
-          </label>
-          <label className="composer-field">
-            Hora
-            <input
-              data-field="horaInicio"
-              aria-invalid={invalidFields.includes('horaInicio')}
-              className={invalidFields.includes('horaInicio') ? 'field-invalid' : undefined}
-              type="time"
-              value={form.horaInicio}
-              onChange={(e) => onUpdate('horaInicio', e.target.value)}
-            />
-          </label>
+        <div className="schedule-grid__block" role="group" aria-labelledby="schedule-start-heading">
+          <div className="schedule-grid__subhead">
+            <strong id="schedule-start-heading">Inicio</strong>
+            <span className="schedule-grid__hint" aria-hidden="true">Fecha · Hora</span>
+          </div>
+          <div className="schedule-grid__pair">
+            <label className="composer-field">
+              <span className="composer-sr-only">Fecha de inicio</span>
+              <input
+                aria-label="Fecha de inicio"
+                data-field="fechaInicio"
+                aria-invalid={invalidFields.includes('fechaInicio')}
+                className={invalidFields.includes('fechaInicio') ? 'field-invalid' : undefined}
+                type="date"
+                value={form.fechaInicio}
+                onChange={(e) => onUpdate('fechaInicio', e.target.value)}
+              />
+            </label>
+            <label className="composer-field">
+              <span className="composer-sr-only">Hora de inicio</span>
+              <input
+                aria-label="Hora de inicio"
+                data-field="horaInicio"
+                aria-invalid={invalidFields.includes('horaInicio')}
+                className={invalidFields.includes('horaInicio') ? 'field-invalid' : undefined}
+                type="time"
+                value={form.horaInicio}
+                onChange={(e) => onUpdate('horaInicio', e.target.value)}
+              />
+            </label>
+          </div>
         </div>
-        <div className="schedule-grid__line">
-          <strong>Fin</strong>
-          <label className="composer-field">
-            Fecha
-            <input
-              data-field="fechaFin"
-              aria-invalid={invalidFields.includes('fechaFin')}
-              className={invalidFields.includes('fechaFin') ? 'field-invalid' : undefined}
-              type="date"
-              value={form.fechaFin}
-              onChange={(e) => onUpdate('fechaFin', e.target.value)}
-            />
-          </label>
-          <label className="composer-field">
-            Hora
-            <input
-              data-field="horaFin"
-              aria-invalid={invalidFields.includes('horaFin')}
-              className={invalidFields.includes('horaFin') ? 'field-invalid' : undefined}
-              type="time"
-              value={form.horaFin}
-              onChange={(e) => onUpdate('horaFin', e.target.value)}
-            />
-          </label>
+        <div className="schedule-grid__block" role="group" aria-labelledby="schedule-end-heading">
+          <div className="schedule-grid__subhead">
+            <strong id="schedule-end-heading">Fin</strong>
+          </div>
+          <div className="schedule-grid__pair">
+            <label className="composer-field">
+              <span className="composer-sr-only">Fecha de fin</span>
+              <input
+                aria-label="Fecha de fin"
+                data-field="fechaFin"
+                aria-invalid={invalidFields.includes('fechaFin')}
+                className={invalidFields.includes('fechaFin') ? 'field-invalid' : undefined}
+                type="date"
+                value={form.fechaFin}
+                onChange={(e) => onUpdate('fechaFin', e.target.value)}
+              />
+            </label>
+            <label className="composer-field">
+              <span className="composer-sr-only">Hora de fin</span>
+              <input
+                aria-label="Hora de fin"
+                data-field="horaFin"
+                aria-invalid={invalidFields.includes('horaFin')}
+                className={invalidFields.includes('horaFin') ? 'field-invalid' : undefined}
+                type="time"
+                value={form.horaFin}
+                onChange={(e) => onUpdate('horaFin', e.target.value)}
+              />
+            </label>
+          </div>
         </div>
       </div>
       {Number(form.horasExtra) > 0 && effectiveEnd && (
@@ -161,6 +174,7 @@ export default function EventScheduleSection({
           <label className="composer-field">
             Fecha
             <input
+              aria-label="Fecha de decoración"
               data-field="decoracionFecha"
               aria-invalid={invalidFields.includes('decoracionFecha')}
               className={invalidFields.includes('decoracionFecha') ? 'field-invalid' : undefined}
@@ -170,8 +184,9 @@ export default function EventScheduleSection({
             />
           </label>
           <label className="composer-field">
-            Hora de decoración
+            Hora
             <input
+              aria-label="Hora de decoración"
               data-field="decoracionHora"
               aria-invalid={invalidFields.includes('decoracionHora')}
               className={invalidFields.includes('decoracionHora') ? 'field-invalid' : undefined}

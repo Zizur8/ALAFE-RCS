@@ -251,7 +251,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
         <button type="button" className="payments-close" aria-label="Cerrar" disabled={saving || annulSaving} onClick={close}>×</button>
       </header>
 
-      {loading ? <div className="payments-loading" role="status">Cargando movimientos…</div> : error?.code && !summary ? <div className="payments-load-error" role="alert">{error.message}</div> : summary && <>
+      {loading ? <div className="payments-loading" role="status">Cargando movimientos…</div> : error?.code && !summary ? <div className="payments-load-error" role="alert">{error.message}</div> : summary && <div className="payments-body">
         <div className="payments-summary" aria-label="Resumen financiero">
           <div><span>Total</span><strong>{formatCurrency(summary.montoTotal, summary.monedaCodigo)}</strong></div>
           <div><span>Pagado</span><strong>{formatCurrency(summary.montoPagado, summary.monedaCodigo)}</strong></div>
@@ -272,9 +272,12 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
             {!canPay && <p className="payments-hint" role="status">{summary.estado === 'Cancelado' ? 'Registrar pago está deshabilitado: el evento está cancelado.' : 'Registrar pago está deshabilitado: no hay saldo pendiente.'}</p>}
             {!canRefund && <p className="payments-hint" role="status">Devolución está deshabilitada: no hay pagos disponibles para devolver.</p>}
             {error && <div className="payments-feedback" role="alert"><p>{error.message}</p>{error.code === 'HORA_LOCAL_AMBIGUA' && <label className="payments-field payments-ambiguity">La hora ocurrió dos veces
-              <select value={ambiguity} onChange={event => setAmbiguity(event.target.value as 'Antes' | 'Despues' | '')}>
-                <option value="">Elige la ocurrencia</option><option value="Antes">Antes</option><option value="Despues">Después</option>
-              </select>
+              <span className="payments-select-wrap">
+                <select value={ambiguity} onChange={event => setAmbiguity(event.target.value as 'Antes' | 'Despues' | '')}>
+                  <option value="">Elige la ocurrencia</option><option value="Antes">Antes</option><option value="Despues">Después</option>
+                </select>
+                <svg className="payments-select-wrap__chevron" aria-hidden="true" viewBox="0 0 16 16"><path d="M4.2 6.2 8 10l3.8-3.8" /></svg>
+              </span>
             </label>}{error.code === 'CONCURRENCY_CONFLICT' && <button type="button" className="payments-text-button" onClick={() => void getEventoMovimientos(props.eventoId).then(updated => { setSummary(updated); setError(null) }).catch(reason => setError(getMovimientoErrorMessage(reason)))}>Actualizar información</button>}</div>}
 
             <form onSubmit={submit}>
@@ -283,14 +286,17 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
                 setConcept('Liquidacion'); setConceptWasChosen(true)
               }}>Liquidar saldo <strong>{formatCurrency(summary.saldoPendiente, summary.monedaCodigo)}</strong></button>}
 
-              <div className="payments-field-row">
+              <div className="payments-field-row payments-field-row--amount">
                 <label className="payments-field">Monto
                   <div className="payments-money-input"><span>{currencySymbol}</span><input aria-label="Monto" type="text" inputMode="decimal" autoComplete="off" placeholder="0.00" value={amount} onChange={event => onAmountChange(event.target.value)} /></div>
                 </label>
                 <label className="payments-field">Moneda
-                  <select value={currency || summary.monedaCodigo} onChange={event => onCurrencyChange(event.target.value)}>
-                    {currenciesForSelect.map(item => <option key={item.codigo} value={item.codigo}>{item.codigo} · {item.nombre}</option>)}
-                  </select>
+                  <span className="payments-select-wrap">
+                    <select aria-label="Moneda" value={currency || summary.monedaCodigo} onChange={event => onCurrencyChange(event.target.value)}>
+                      {currenciesForSelect.map(item => <option key={item.codigo} value={item.codigo}>{item.codigo} · {item.nombre}</option>)}
+                    </select>
+                    <svg className="payments-select-wrap__chevron" aria-hidden="true" viewBox="0 0 16 16"><path d="M4.2 6.2 8 10l3.8-3.8" /></svg>
+                  </span>
                 </label>
               </div>
               {currency !== summary.monedaCodigo && <div className="payments-field-row payments-exchange-row">
@@ -306,9 +312,12 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
               </div></fieldset>
 
               {operation === 'Pago' && <label className="payments-field">Concepto
-                <select value={effectiveConcept} onChange={event => { setConcept(event.target.value as ConceptoMovimiento); setConceptWasChosen(true) }}>
-                  {(['Abono', 'Liquidacion', 'HorasExtra', 'Anticipo'] as const).map(value => <option key={value} value={value}>{conceptLabels[value]}</option>)}
-                </select>
+                <span className="payments-select-wrap">
+                  <select aria-label="Concepto" value={effectiveConcept} onChange={event => { setConcept(event.target.value as ConceptoMovimiento); setConceptWasChosen(true) }}>
+                    {(['Abono', 'Liquidacion', 'HorasExtra', 'Anticipo'] as const).map(value => <option key={value} value={value}>{conceptLabels[value]}</option>)}
+                  </select>
+                  <svg className="payments-select-wrap__chevron" aria-hidden="true" viewBox="0 0 16 16"><path d="M4.2 6.2 8 10l3.8-3.8" /></svg>
+                </span>
               </label>}
 
               <fieldset className="payments-date-group"><legend>Fecha y hora del pago</legend><div className="payments-field-row">
@@ -360,7 +369,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
           </section>
         </div>
         {!props.canEdit && <p className="payments-readonly-note">Tienes acceso de consulta. Para registrar pagos o devoluciones necesitas permiso de edición.</p>}
-      </>}
+      </div>}
     </section>
   </div>
 }
