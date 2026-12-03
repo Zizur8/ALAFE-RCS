@@ -189,16 +189,22 @@ export default function EventFinanceAside({
           </label>
           <label className="composer-field">
             Moneda
-            <select
-              value={form.anticipoMoneda}
-              onChange={(e) => onUpdate('anticipoMoneda', e.target.value)}
-            >
-              {moneyOptions.map((m) => (
-                <option key={m.codigo} value={m.codigo}>
-                  {m.codigo}
-                </option>
-              ))}
-            </select>
+            <span className="composer-select-wrap">
+              <select
+                aria-label="Moneda del anticipo"
+                value={form.anticipoMoneda}
+                onChange={(e) => onUpdate('anticipoMoneda', e.target.value)}
+              >
+                {moneyOptions.map((m) => (
+                  <option key={m.codigo} value={m.codigo}>
+                    {m.codigo}
+                  </option>
+                ))}
+              </select>
+              <svg className="composer-select-wrap__chevron" aria-hidden="true" viewBox="0 0 16 16">
+                <path d="M4.2 6.2 8 10l3.8-3.8" />
+              </svg>
+            </span>
           </label>
           {advance > 0 && form.anticipoMoneda !== monedaCodigo && (
             <>
