@@ -39,6 +39,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IEventoService, EventoService>();
         services.AddScoped<IMovimientoService, MovimientoService>();
         services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+        services.AddScoped<PermissionAccess>();
         services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 
         return services;

@@ -9,7 +9,7 @@ namespace Alafe.Api.Extensions;
 
 public static class AuthenticationExtensions
 {
-    public static IServiceCollection AddAlafeJwtAuthentication(this IServiceCollection services, IConfiguration config)
+    public static IServiceCollection AddAlafeJwtAuthentication(this IServiceCollection services, IConfiguration config, IHostEnvironment environment)
     {
         var jwtSection = config.GetSection("Jwt");
         var jwtKey = jwtSection["Key"];
@@ -19,6 +19,8 @@ public static class AuthenticationExtensions
         var jwtKeyBytes = Encoding.UTF8.GetBytes(jwtKey);
         if (jwtKeyBytes.Length < 32)
             throw new InvalidOperationException("La configuración 'Jwt:Key' debe tener al menos 32 bytes UTF-8.");
+        if (!environment.IsEnvironment("UnitTest") && IsWeakSigningKey(jwtKey))
+            throw new InvalidOperationException("Configura 'Jwt__Key' con una clave aleatoria exclusiva del entorno.");
         var jwtIssuer = jwtSection["Issuer"] ?? throw new InvalidOperationException("Falta la configuración 'Jwt:Issuer'.");
         var jwtAudience = jwtSection["Audience"] ?? throw new InvalidOperationException("Falta la configuración 'Jwt:Audience'.");
 
@@ -70,5 +72,20 @@ public static class AuthenticationExtensions
 
         services.AddAuthorization();
         return services;
+    }
+
+    private static bool IsWeakSigningKey(string key)
+    {
+        var normalized = string.Concat(key.Where(char.IsLetterOrDigit)).ToUpperInvariant();
+        string[] placeholders = ["CHANGEME", "REPLACE", "REEMPLAZ", "EXAMPLE", "TUCLAVE", "CAMBIAME", "YOURKEY", "SECRET", "SECRETO", "PASSWORD", "PLACEHOLDER"];
+        if (normalized.Distinct().Count() < 8 || placeholders.Any(normalized.Contains)) return true;
+
+        for (var period = 2; period <= normalized.Length / 2; period++)
+        {
+            if (Enumerable.Range(period, normalized.Length - period).All(i => normalized[i] == normalized[i % period]))
+                return true;
+        }
+
+        return normalized.Zip(normalized.Skip(1), (a, b) => b - a).Distinct().Count() == 1;
     }
 }

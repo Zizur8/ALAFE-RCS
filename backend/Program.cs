@@ -1,22 +1,15 @@
 using Alafe.Api.Data.Seed;
 using Alafe.Api.Extensions;
 using Alafe.Api.Middlewares;
-using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
-    options.ForwardLimit = 2;
-});
+builder.Services.AddAlafeReverseProxy(builder.Configuration);
 
 builder.Services.AddAlafeCors(builder.Configuration, builder.Environment);
 builder.Services.AddAlafeRateLimiting();
 builder.Services.AddAlafeApplicationServices(builder.Configuration);
-builder.Services.AddAlafeJwtAuthentication(builder.Configuration);
+builder.Services.AddAlafeJwtAuthentication(builder.Configuration, builder.Environment);
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();

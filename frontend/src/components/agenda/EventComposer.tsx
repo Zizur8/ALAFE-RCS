@@ -72,11 +72,12 @@ function toEventDraft(e: EventoDetalle): EventComposerFormState {
 }
 
 export default function EventComposer(props: EventComposerProps) {
-  const { hasPermission } = useAuth()
+  const { user, hasPermission } = useAuth()
   const { globalConfig, globalConfigLoading } = useWorkspace()
   const tipoCambioUsdMxn = globalConfig?.tipoCambioUsdMxn ?? 18
   const isEdit = Boolean(props.editingEventoId)
   const canConsultClients = hasPermission('clientes.consultar')
+  const canRecordAdvance = Boolean(user?.esPropietario || hasPermission('movimientos.registrar'))
   const identity = `${props.open}:${props.agendaId}:${props.editingEventoId ?? 'new'}`
   const identityRef = useRef(identity)
   useLayoutEffect(() => { identityRef.current = identity }, [identity])
@@ -223,7 +224,7 @@ export default function EventComposer(props: EventComposerProps) {
       ) / 100,
     [form.costoBase, form.horasExtra, form.costoHoraExtra],
   )
-  const advance = form.anticipo.trim() === '' ? 0 : Number(form.anticipo)
+  const advance = (isEdit || canRecordAdvance) && form.anticipo.trim() !== '' ? Number(form.anticipo) : 0
   const paid = calculateEquivalent(advance, form.anticipoMoneda, effectiveCurrency, Number(form.tipoCambio) || 0)
   const displayedTotal = total
   const displayedPaid = isEdit && detail ? detail.montoPagado : paid
@@ -573,6 +574,7 @@ export default function EventComposer(props: EventComposerProps) {
 
               <EventFinanceAside
                 isEdit={isEdit}
+                canRecordAdvance={canRecordAdvance}
                 monedaCodigo={effectiveCurrency}
                 tipoCambioUsdMxn={tipoCambioUsdMxn}
                 currencySymbol={currencySymbol}

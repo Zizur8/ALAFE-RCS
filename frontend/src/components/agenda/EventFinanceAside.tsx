@@ -6,6 +6,7 @@ import type { EventComposerFormState } from './EventScheduleSection'
 
 export interface EventFinanceAsideProps {
   isEdit: boolean
+  canRecordAdvance: boolean
   monedaCodigo: string
   tipoCambioUsdMxn: number
   currencySymbol: string
@@ -42,6 +43,7 @@ export interface EventFinanceAsideProps {
 
 export default function EventFinanceAside({
   isEdit,
+  canRecordAdvance,
   monedaCodigo,
   tipoCambioUsdMxn,
   currencySymbol,
@@ -87,7 +89,7 @@ export default function EventFinanceAside({
     <aside className="composer-finance">
       <div className="composer-section__heading">
         <div>
-          <h3>{isEdit ? 'Costos y pagos' : 'Costos y anticipo'}</h3>
+          <h3>{isEdit ? 'Costos y pagos' : canRecordAdvance ? 'Costos y anticipo' : 'Costos'}</h3>
           <p>Importes en {monedaCodigo}.</p>
         </div>
       </div>
@@ -167,7 +169,7 @@ export default function EventFinanceAside({
 
       <div className="finance-divider" />
 
-      {!isEdit && (
+      {!isEdit && canRecordAdvance && (
         <div className="composer-field-grid">
           <label className="composer-field">
             Anticipo

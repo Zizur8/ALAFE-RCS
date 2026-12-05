@@ -432,6 +432,7 @@ BEGIN
     (
         Id                      INT            IDENTITY(1, 1) NOT NULL,
         UsuarioId               INT            NOT NULL,
+        TokenVersion            INT            NOT NULL,
         TokenHash               NVARCHAR(128)  NOT NULL,
         Recordarme              BIT            NOT NULL
             CONSTRAINT DF_RefreshTokens_Recordarme DEFAULT (0),
@@ -445,6 +446,7 @@ BEGIN
 
         CONSTRAINT PK_RefreshTokens PRIMARY KEY (Id),
         CONSTRAINT UQ_RefreshTokens_TokenHash UNIQUE (TokenHash),
+        CONSTRAINT CK_RefreshTokens_TokenVersion CHECK (TokenVersion > 0 OR (TokenVersion = 0 AND RevocadoEn IS NOT NULL)),
         CONSTRAINT FK_RefreshTokens_Usuarios
             FOREIGN KEY (UsuarioId) REFERENCES dbo.Usuarios (Id)
             ON DELETE NO ACTION
@@ -539,7 +541,7 @@ WHEN NOT MATCHED BY TARGET THEN
     );
 GO
 
--- 12.4 Permisos globales base (11 permisos)
+-- 12.4 Permisos globales base (15 permisos)
 MERGE dbo.Permisos AS target
 USING (VALUES
     -- Agenda / Eventos
@@ -547,6 +549,11 @@ USING (VALUES
     (N'eventos.crear',        N'Eventos',       N'Agendar nuevos eventos en las agendas asignadas.'),
     (N'eventos.editar',       N'Eventos',       N'Editar horarios, notas y datos de un evento.'),
     (N'eventos.eliminar',     N'Eventos',       N'Cancelar o eliminar eventos.'),
+    -- Movimientos
+    (N'movimientos.consultar',    N'Movimientos', N'Consultar pagos, devoluciones y saldos de eventos.'),
+    (N'movimientos.registrar',    N'Movimientos', N'Registrar pagos, abonos y anticipos.'),
+    (N'movimientos.devoluciones', N'Movimientos', N'Registrar devoluciones.'),
+    (N'movimientos.anular',       N'Movimientos', N'Anular movimientos registrados.'),
     -- Clientes
     (N'clientes.consultar',   N'Clientes',      N'Buscar y consultar la cartera de clientes del espacio de trabajo.'),
     (N'clientes.gestionar',   N'Clientes',      N'Registrar, editar y desactivar clientes.'),
@@ -569,7 +576,7 @@ WHEN NOT MATCHED BY TARGET THEN
 GO
 
 /* ==========================================================================================
-   13. VERIFICACIÓN RÁPIDA (esperado: 11 tablas, 3 monedas, 2 países, 3 planes, 11 permisos)
+   13. VERIFICACIÓN RÁPIDA (esperado: 11 tablas, 3 monedas, 2 países, 3 planes, 15 permisos)
    ========================================================================================== */
 SELECT t.name AS Tabla
 FROM sys.tables AS t

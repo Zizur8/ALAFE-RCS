@@ -46,6 +46,8 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
     public async Task<RolDto> UpdateRolAsync(int rolId, ActualizarRolRequest request, CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.AcquireRoleMembershipLockAsync(ownerId, tx, cancellationToken);
         var role = await db.Roles.Include(r => r.RolPermisos).ThenInclude(rp => rp.Permiso)
             .ForOwner(ownerId).SingleOrDefaultAsync(r => r.Id == rolId, cancellationToken)
             ?? throw new KeyNotFoundException("El rol no existe en este espacio de trabajo.");
@@ -60,18 +62,25 @@ public sealed class RolService(AlafeDbContext db, ICurrentUserService currentUse
         var permissionsChanged = !oldKeys.SequenceEqual(newKeys, StringComparer.Ordinal);
         var deactivated = role.Activo && !request.Activo;
 
-        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (permissionsChanged || deactivated)
+        {
+            // Membership changes take the tenant lock before any per-user lock.
+            var users = db.Usuarios.ForOwner(ownerId).Where(u => u.RolId == role.Id);
+            var userIds = await users.OrderBy(u => u.Id).Select(u => u.Id).ToListAsync(cancellationToken);
+            foreach (var userId in userIds)
+                await db.AcquireAuthLockAsync(userId, tx, cancellationToken);
+
+            var now = DateTime.UtcNow;
+            await users.ExecuteUpdateAsync(updates => updates.SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1), cancellationToken);
+            await db.RefreshTokens.Where(t => t.RevocadoEn == null && users.Any(u => u.Id == t.UsuarioId))
+                .ExecuteUpdateAsync(updates => updates.SetProperty(t => t.RevocadoEn, now), cancellationToken);
+        }
         role.Nombre = role.EsSistema ? role.Nombre : name;
         role.Descripcion = Clean(request.Descripcion);
         role.Activo = request.Activo;
         role.FechaActualizacion = DateTime.UtcNow;
         db.RolPermisos.RemoveRange(role.RolPermisos);
         db.RolPermisos.AddRange(permissions.Select(p => new RolPermiso { RolId = role.Id, PermisoId = p.Id }));
-        if (permissionsChanged || deactivated)
-        {
-            var assignedUsers = await db.Usuarios.ForOwner(ownerId).Where(u => u.RolId == role.Id).ToListAsync(cancellationToken);
-            foreach (var user in assignedUsers) user.TokenVersion++;
-        }
         await db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
         return await GetRoleDtoAsync(ownerId, role.Id, cancellationToken);

@@ -14,7 +14,7 @@ namespace Alafe.Api.Services;
 
 public sealed class EventoService(
     AlafeDbContext db, ICurrentUserService currentUser,
-    IAgendaAccessService agendaAccess, EventoTimeZoneHelper timeHelper) : IEventoService
+    IAgendaAccessService agendaAccess, EventoTimeZoneHelper timeHelper, PermissionAccess permissionAccess) : IEventoService
 {
     private int OwnerId => currentUser.PropietarioId ?? throw new UnauthorizedAccessException("La sesión no contiene un propietario válido.");
     private int UserId => currentUser.UsuarioId ?? throw new UnauthorizedAccessException("La sesión no contiene un usuario válido.");
@@ -52,6 +52,9 @@ public sealed class EventoService(
     public async Task<EventoDetalleDto> CreateAsync(CreateEventoRequest request, CancellationToken ct = default)
     {
         var ownerId = OwnerId;
+        if (request.AnticipoMonto > 0 && !await permissionAccess.HasAsync(MovementPermissions.Record, ct))
+            throw new ForbiddenException("No tienes permiso para registrar un anticipo inicial.");
+
         var agenda = await agendaAccess.GetAccessibleAgendaAsync(request.AgendaId, tracking: true, cancellationToken: ct);
         var clienteId = await ValidateClienteAsync(ownerId, request.ClienteId, ct);
         ValidateHorasExtra(request.HorasExtra);

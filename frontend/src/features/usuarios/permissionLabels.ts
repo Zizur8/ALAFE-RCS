@@ -5,6 +5,10 @@ const labels: Record<string, { title: string; description: string }> = {
   'eventos.crear': { title: 'Agendar eventos', description: 'Agendar nuevos eventos en las agendas asignadas.' },
   'eventos.editar': { title: 'Editar eventos', description: 'Editar horarios, notas y datos de un evento.' },
   'eventos.eliminar': { title: 'Cancelar y eliminar eventos', description: 'Cancelar o eliminar eventos existentes.' },
+  'movimientos.consultar': { title: 'Ver pagos y devoluciones', description: 'Consultar el historial de movimientos y saldos de los eventos.' },
+  'movimientos.registrar': { title: 'Registrar pagos y anticipos', description: 'Registrar pagos, abonos y el anticipo inicial al agendar un evento.' },
+  'movimientos.devoluciones': { title: 'Registrar devoluciones', description: 'Registrar la devolución de importes ya pagados.' },
+  'movimientos.anular': { title: 'Anular movimientos', description: 'Anular pagos o devoluciones ya registrados.' },
   'clientes.consultar': { title: 'Ver clientes', description: 'Buscar y consultar la cartera de clientes.' },
   'clientes.gestionar': { title: 'Gestionar clientes', description: 'Registrar, editar y desactivar clientes.' },
   'usuarios.administrar': { title: 'Gestionar usuarios', description: 'Crear, editar, asignar agendas y activar/desactivar usuarios.' },
@@ -14,7 +18,7 @@ const labels: Record<string, { title: string; description: string }> = {
   'config.cuenta.editar': { title: 'Configuración global', description: 'Editar la configuración general del espacio de trabajo y suscripción.' },
 }
 
-const moduleOrder = ['Eventos', 'Clientes', 'Usuarios', 'Configuracion']
+const moduleOrder = ['Eventos', 'Movimientos', 'Clientes', 'Usuarios', 'Configuracion']
 export const moduleLabel = (module: string) => module === 'Configuracion' ? 'Configuración' : module
 export const permissionLabel = (permission: PermisoDto) => labels[permission.clave] ?? {
   title: permission.descripcion || permission.clave,
