@@ -84,6 +84,7 @@ function AgendaWorkspace() {
 
   const agendaId = selectedAgenda ? Number(selectedAgenda.id) : null
   const canView = hasPermission('eventos.consultar')
+  const canReadMovements = Boolean(user?.esPropietario || hasPermission('movimientos.consultar'))
   const { eventos, loading, error, refetch, applyEvento } = useEventosAgenda(
     canView ? agendaId : null,
     month,
@@ -511,7 +512,7 @@ function AgendaWorkspace() {
                 </div>
 
                 <div className="event-card__actions">
-                  {hasPermission('eventos.consultar') && (
+                  {canReadMovements && (
                     <button
                       type="button"
                       className="event-preview__payments"
@@ -611,7 +612,7 @@ function AgendaWorkspace() {
         editingEventoId={composer.editId}
         onClose={() => setComposer((c) => ({ ...c, open: false }))}
         onSaved={(evento) => (evento ? applyEvento(evento) : refetch())}
-        onOpenPayments={setPaymentsEventId}
+        onOpenPayments={canReadMovements ? setPaymentsEventId : undefined}
       />
       {action && (
         <EventActionDialog
@@ -621,11 +622,13 @@ function AgendaWorkspace() {
           onChanged={refetch}
         />
       )}
-      {paymentsEventId !== null && (
+      {canReadMovements && paymentsEventId !== null && (
         <EventPaymentsDialog
           open
           eventoId={paymentsEventId}
-          canEdit={hasPermission('eventos.editar')}
+          canRecord={Boolean(user?.esPropietario || hasPermission('movimientos.registrar'))}
+          canRefund={Boolean(user?.esPropietario || hasPermission('movimientos.devoluciones'))}
+          canVoid={Boolean(user?.esPropietario || hasPermission('movimientos.anular'))}
           onClose={() => setPaymentsEventId(null)}
           onChanged={() => refetch()}
         />

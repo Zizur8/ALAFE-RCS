@@ -1,4 +1,6 @@
 using Alafe.Api.Models;
+using Alafe.Api.Security;
+using Alafe.Api.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,7 +11,11 @@ public sealed class DatabaseSeeder(AlafeDbContext db, IPasswordHasher<Usuario> h
     private static readonly (string Code,string Name,string Description)[] PermissionRows =
     [
         ("eventos.consultar","Eventos","Consultar agenda y eventos."),("eventos.crear","Eventos","Crear eventos."),("eventos.editar","Eventos","Editar eventos."),("eventos.eliminar","Eventos","Cancelar eventos."),
-        ("clientes.consultar","Clientes","Consultar clientes."),("clientes.gestionar","Clientes","Gestionar clientes."),("usuarios.administrar","Usuarios","Administrar usuarios."),("permisos.administrar","Usuarios","Administrar roles y permisos."),("agendas.administrar","Configuracion","Administrar agendas."),("config.agenda.editar","Configuracion","Editar configuración de agenda."),("config.cuenta.editar","Configuracion","Editar cuenta y suscripción.")
+        ("clientes.consultar","Clientes","Consultar clientes."),("clientes.gestionar","Clientes","Gestionar clientes."),("usuarios.administrar","Usuarios","Administrar usuarios."),("permisos.administrar","Usuarios","Administrar roles y permisos."),("agendas.administrar","Configuracion","Administrar agendas."),("config.agenda.editar","Configuracion","Editar configuración de agenda."),("config.cuenta.editar","Configuracion","Editar cuenta y suscripción."),
+        (MovementPermissions.Read, "Movimientos", "Consultar pagos, devoluciones y saldos de eventos."),
+        (MovementPermissions.Record, "Movimientos", "Registrar pagos, abonos y anticipos."),
+        (MovementPermissions.Refund, "Movimientos", "Registrar devoluciones."),
+        (MovementPermissions.Void, "Movimientos", "Anular movimientos registrados.")
     ];
 
     public async Task SeedAsync(bool development, CancellationToken cancellationToken = default)
@@ -31,7 +37,7 @@ public sealed class DatabaseSeeder(AlafeDbContext db, IPasswordHasher<Usuario> h
         db.Roles.AddRange(admin,receptionist);
         await db.SaveChangesAsync(cancellationToken);
         db.RolPermisos.AddRange(permisos.Values.Select(p=>new RolPermiso { RolId=admin.Id, PermisoId=p.Id }));
-        foreach (var key in new[]{"eventos.consultar","eventos.crear","eventos.editar","clientes.consultar","clientes.gestionar"})
+        foreach (var key in AuthService.ReceptionistPermissions)
             db.RolPermisos.Add(new RolPermiso { RolId=receptionist.Id, PermisoId=permisos[key].Id });
 
         var user = new Usuario { PropietarioId=owner.Id, RolId=admin.Id, NombreCompleto="Administrador ALAFE", Correo="admin@alafe.local", TelefonoPaisCodigo="MX", Telefono="8670000000", EsPropietario=true, TokenVersion=1, Activo=true, TemaVisual="claro", VistaAgendaDefault="mes", FechaCreacion=DateTime.UtcNow };
@@ -54,7 +60,9 @@ public sealed class DatabaseSeeder(AlafeDbContext db, IPasswordHasher<Usuario> h
         await db.SaveChangesAsync(ct);
         if (!await db.Planes.AnyAsync(ct)) db.Planes.AddRange(new Plan { Codigo="BASICO",Nombre="Básico",Descripcion="Plan básico",PrecioMensual=299,MonedaCodigo="MXN",LimiteAgendas=1,LimiteUsuarios=3,OrdenVisual=1,Activo=true },new Plan { Codigo="PROFESIONAL",Nombre="Profesional",Descripcion="Plan profesional",PrecioMensual=599,MonedaCodigo="MXN",LimiteAgendas=3,LimiteUsuarios=15,IncluyeMovimientos=true,OrdenVisual=2,Activo=true },new Plan { Codigo="EMPRESARIAL",Nombre="Empresarial",Descripcion="Plan empresarial",PrecioMensual=999,MonedaCodigo="MXN",IncluyeMovimientos=true,IncluyeReportes=true,IncluyeInventario=true,OrdenVisual=3,Activo=true });
         await db.SaveChangesAsync(ct);
-        if (!await db.Permisos.AnyAsync(ct)) db.Permisos.AddRange(PermissionRows.Select(x=>new Permiso { Clave=x.Code,Modulo=x.Name,Descripcion=x.Description }));
+        var existingPermissions = await db.Permisos.Select(p => p.Clave).ToHashSetAsync(ct);
+        db.Permisos.AddRange(PermissionRows.Where(x => !existingPermissions.Contains(x.Code))
+            .Select(x => new Permiso { Clave = x.Code, Modulo = x.Name, Descripcion = x.Description }));
         await db.SaveChangesAsync(ct);
     }
 }

@@ -12,7 +12,7 @@ namespace Alafe.Api.Services;
 
 public sealed class MovimientoService(
     AlafeDbContext db, ICurrentUserService currentUser, IAgendaAccessService agendaAccess,
-    EventoTimeZoneHelper timeHelper) : IMovimientoService
+    EventoTimeZoneHelper timeHelper, PermissionAccess permissionAccess) : IMovimientoService
 {
     private int PropietarioId => currentUser.PropietarioId ?? throw new UnauthorizedAccessException("La sesión no contiene un propietario válido.");
     private int UsuarioId => currentUser.UsuarioId ?? throw new UnauthorizedAccessException("La sesión no contiene un usuario válido.");
@@ -51,10 +51,14 @@ public sealed class MovimientoService(
         return ToResponse(evento, normalizedMovimientos);
     }
 
-    public async Task<EventoMovimientosResponseDto> CreateAsync(int eventoId, CreateMovimientoRequest request, CancellationToken ct = default)
+    public async Task CreateAsync(int eventoId, CreateMovimientoRequest request, CancellationToken ct = default)
     {
         var ownerId = PropietarioId;
         var userId = UsuarioId;
+        var (tipo, concepto, metodo) = PaymentRules.NormalizeMovement(request.Tipo, request.Concepto, request.MetodoPago);
+        if (!await permissionAccess.HasAsync(MovementPermissions.ForType(tipo), ct))
+            throw new ForbiddenException("No tienes permiso para registrar este tipo de movimiento.");
+
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await AcquireEventoLockAsync(ownerId, eventoId, tx, ct);
 
@@ -70,7 +74,6 @@ public sealed class MovimientoService(
             if (!evento.RowVersion.SequenceEqual(expectedVersion)) throw EventConcurrencyConflict();
         }
 
-        var (tipo, concepto, metodo) = PaymentRules.NormalizeMovement(request.Tipo, request.Concepto, request.MetodoPago);
         PaymentRules.ValidateMovementAmounts(request.MontoOriginal, request.TipoCambio);
         if (request.Referencia?.Length > 100 || request.Notas?.Length > 300)
             throw Invalid("La referencia admite hasta 100 caracteres y las notas hasta 300.", "LONGITUD_MOVIMIENTO_INVALIDA");
@@ -116,10 +119,9 @@ public sealed class MovimientoService(
             throw EventConcurrencyConflict();
         }
 
-        return await GetByEventoAsync(eventoId, ct);
     }
 
-    public async Task<EventoMovimientosResponseDto> AnularAsync(int eventoId, int movimientoId,
+    public async Task AnularAsync(int eventoId, int movimientoId,
         AnularMovimientoRequest request, CancellationToken ct = default)
     {
         var ownerId = PropietarioId;
@@ -173,7 +175,6 @@ public sealed class MovimientoService(
             throw MovementConcurrencyConflict();
         }
 
-        return await GetByEventoAsync(eventoId, ct);
     }
 
     private async Task<decimal> CalculatePaidAsync(int ownerId, int eventoId, CancellationToken ct, int? excludedMovimientoId = null) =>

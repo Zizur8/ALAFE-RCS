@@ -1,5 +1,7 @@
 using System.Security.Claims;
 using Alafe.Api.DTOs.Auth;
+using Alafe.Api.Extensions;
+using Alafe.Api.Security;
 using Alafe.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +12,7 @@ namespace Alafe.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-public sealed class AuthController(IAuthService auth, IHostEnvironment env) : ControllerBase
+public sealed class AuthController(IAuthService auth, IHostEnvironment env, LoginAccountRateLimiter loginLimiter) : ControllerBase
 {
     private const string RefreshCookieName = "alafe_refresh_token";
 
@@ -25,6 +27,13 @@ public sealed class AuthController(IAuthService auth, IHostEnvironment env) : Co
     [AllowAnonymous, HttpPost("login"), EnableRateLimiting("auth-login")]
     public async Task<ActionResult<AccessTokenResponse>> Login(LoginRequest request, CancellationToken ct)
     {
+        using var lease = loginLimiter.AttemptAcquire(request.Correo);
+        if (!lease.IsAcquired)
+        {
+            await RateLimitingExtensions.WriteRejectionAsync(HttpContext, lease, ct, LoginAccountRateLimiter.Window);
+            return new EmptyResult();
+        }
+
         var result = await auth.LoginAsync(request, Ip, UserAgent, ct);
         WriteRefreshCookie(result);
         return Ok(result.ToAccessTokenResponse());

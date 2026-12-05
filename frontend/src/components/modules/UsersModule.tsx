@@ -62,7 +62,7 @@ export default function UsersModule() {
   const { user: authUser, hasPermission, refreshUser } = useAuth()
   const canUsers = hasPermission('usuarios.administrar')
   const canRoles = hasPermission('permisos.administrar')
-  const canManageAgendas = hasPermission('agendas.administrar')
+  const canManageAgendas = Boolean(authUser?.esPropietario || hasPermission('agendas.administrar'))
   const [selectedTab, setTab] = useState<Tab>(canUsers ? 'usuarios' : 'roles')
   const tab: Tab =
     canUsers && !canRoles ? 'usuarios' : canRoles && !canUsers ? 'roles' : selectedTab
@@ -175,6 +175,8 @@ export default function UsersModule() {
   }, [canUsers, tab, currentPage, appliedSearch, status, roleFilter, queryVersion])
 
   const availableRoles = rolesAsignables
+  const assignableAgendaIds = new Set(agendas.map((agenda) => agenda.id))
+  const preservedAgendas = editingUser?.agendas.filter((agenda) => !assignableAgendaIds.has(agenda.id)) ?? []
 
   const groupedPermissions = useMemo(() => groupPermissions(permissions, roleDraft.permisoClaves), [permissions, roleDraft.permisoClaves])
   const readOnlyRole = Boolean(roles.find((role) => role.id === roleDraft.id)?.esSistema)
@@ -192,7 +194,7 @@ export default function UsersModule() {
     try {
       const assignable = await getAgendasAsignables(
         canManageAgendas,
-        item?.agendas ?? authUser?.agendas ?? [],
+        authUser?.agendas ?? [],
       )
       if (userRequest.current !== requestId || selectedUserRequest.current !== selectedId) return
       setAgendas(assignable)
@@ -443,7 +445,7 @@ export default function UsersModule() {
         </div>
       )}
 
-      {error && (
+      {error && !userDialogOpen && (
         <div className="users-feedback users-feedback--error" role="alert">
           {error}
         </div>
@@ -686,6 +688,7 @@ export default function UsersModule() {
                 </header>
 
                 <div className="users-dialog__body">
+                  {error && <div className="users-feedback users-feedback--error" role="alert">{error}</div>}
                   <div className="user-form-grid">
                     <label>
                       Nombre completo
@@ -816,6 +819,12 @@ export default function UsersModule() {
                             }
                           />
                           <span>{agenda.nombre}</span>
+                        </label>
+                      ))}
+                      {preservedAgendas.map((agenda) => (
+                        <label className="agenda-option is-selected" key={agenda.id}>
+                          <input type="checkbox" checked disabled />
+                          <span>{agenda.nombre} · se conserva</span>
                         </label>
                       ))}
                       {!agendas.length && <small>No hay agendas disponibles para asignar.</small>}

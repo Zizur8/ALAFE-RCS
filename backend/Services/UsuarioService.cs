@@ -8,11 +8,12 @@ using Alafe.Api.Models;
 using Alafe.Api.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Alafe.Api.Services;
 
 public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService currentUser,
-    IPasswordHasher<Usuario> passwordHasher) : IUsuarioService
+    IPasswordHasher<Usuario> passwordHasher, IAgendaAccessService agendaAccess, PermissionAccess permissionAccess) : IUsuarioService
 {
     public async Task<UsuariosPaginadosDto> GetUsuariosAsync(int pagina, int tamanoPagina, string? busqueda,
         bool? activo, int? rolId, CancellationToken cancellationToken = default)
@@ -88,10 +89,10 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         var phone = ContactPhoneRules.NormalizeRequired(request.Telefono);
         var phoneCountry = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
         await db.EnsurePhoneCountryAsync(phoneCountry, cancellationToken);
-        await ValidateRoleAsync(ownerId, request.RolId, cancellationToken);
-        var agendaIds = await ValidateAgendasAsync(ownerId, request.AgendaIds, cancellationToken);
-
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await db.AcquireRoleMembershipLockAsync(ownerId, tx, cancellationToken);
+        await ValidateRoleAsync(ownerId, request.RolId, cancellationToken);
+        var agendaIds = await ValidateAgendasAsync(ownerId, request.AgendaIds, [], cancellationToken);
         if (await db.Usuarios.AnyAsync(u => u.Correo == correo, cancellationToken))
             throw new ConflictException("Ya existe un usuario con ese correo.");
         await EnsureUserCapacityAsync(ownerId, cancellationToken);
@@ -115,8 +116,9 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
     public async Task<UsuarioDto> UpdateUsuarioAsync(int usuarioId, ActualizarUsuarioRequest request, CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
-        var user = await db.Usuarios.ForOwner(ownerId).SingleOrDefaultAsync(u => u.Id == usuarioId, cancellationToken)
-            ?? throw new KeyNotFoundException("El usuario no existe en este espacio de trabajo.");
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.AcquireRoleMembershipLockAsync(ownerId, tx, cancellationToken);
+        var user = await LoadUserForMutationAsync(ownerId, usuarioId, tx, cancellationToken);
         await EnsureCanManageUserAsync(ownerId, user, cancellationToken);
         if (user.EsPropietario && (user.RolId != request.RolId || !request.Activo))
             throw new ForbiddenException("No se puede cambiar el rol ni desactivar al titular del espacio de trabajo.");
@@ -124,31 +126,29 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
         var phoneCountry = request.TelefonoPaisCodigo.Trim().ToUpperInvariant();
         await db.EnsurePhoneCountryAsync(phoneCountry, cancellationToken);
         await ValidateRoleAsync(ownerId, request.RolId, cancellationToken);
-        var agendaIds = await ValidateAgendasAsync(ownerId, request.AgendaIds, cancellationToken);
+        var existing = await db.UsuarioAgendas.Where(ua => ua.UsuarioId == user.Id && ua.Usuario!.PropietarioId == ownerId).ToListAsync(cancellationToken);
+        var current = existing.Select(ua => ua.AgendaId).ToHashSet();
+        var desired = await ValidateAgendasAsync(ownerId, request.AgendaIds, current, cancellationToken);
 
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var becameActive = !user.Activo && request.Activo;
         if (becameActive) await EnsureUserCapacityAsync(ownerId, cancellationToken);
         var roleChanged = user.RolId != request.RolId;
-        var deactivated = user.Activo && !request.Activo;
+        var activeChanged = user.Activo != request.Activo;
         user.NombreCompleto = request.NombreCompleto.Trim();
         user.TelefonoPaisCodigo = phoneCountry;
         user.Telefono = phone;
         user.RolId = request.RolId;
         user.Activo = request.Activo;
         user.FechaActualizacion = DateTime.UtcNow;
-        if (roleChanged || deactivated)
+        if (roleChanged || activeChanged)
         {
             user.TokenVersion++;
             await RevokeRefreshTokensAsync(ownerId, user.Id, cancellationToken);
         }
 
-        var existing = await db.UsuarioAgendas.Where(ua => ua.UsuarioId == user.Id && ua.Usuario!.PropietarioId == ownerId).ToListAsync(cancellationToken);
-        var desired = agendaIds.ToHashSet();
         db.UsuarioAgendas.RemoveRange(existing.Where(ua => !desired.Contains(ua.AgendaId)));
-        var current = existing.Select(ua => ua.AgendaId).ToHashSet();
         var now = DateTime.UtcNow;
-        db.UsuarioAgendas.AddRange(agendaIds.Where(id => !current.Contains(id))
+        db.UsuarioAgendas.AddRange(desired.Except(current)
             .Select(id => new UsuarioAgenda { UsuarioId = user.Id, AgendaId = id, FechaAsignacion = now }));
         await db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
@@ -158,17 +158,27 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
     public async Task ResetPasswordAsync(int usuarioId, CambiarPasswordUsuarioRequest request, CancellationToken cancellationToken = default)
     {
         var ownerId = OwnerId;
-        var user = await db.Usuarios.ForOwner(ownerId).SingleOrDefaultAsync(u => u.Id == usuarioId, cancellationToken)
-            ?? throw new KeyNotFoundException("El usuario no existe en este espacio de trabajo.");
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+        var user = await LoadUserForMutationAsync(ownerId, usuarioId, tx, cancellationToken);
         await EnsureCanManageUserAsync(ownerId, user, cancellationToken);
         user.PasswordHash = passwordHasher.HashPassword(user, request.NuevaPassword);
         user.TokenVersion++;
         user.FechaActualizacion = DateTime.UtcNow;
         await RevokeRefreshTokensAsync(ownerId, user.Id, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
     }
 
     private int OwnerId => currentUser.PropietarioId ?? throw new UnauthorizedAccessException("La sesión no contiene un propietario válido.");
+
+    private async Task<Usuario> LoadUserForMutationAsync(int ownerId, int usuarioId, IDbContextTransaction tx, CancellationToken ct)
+    {
+        var target = db.Usuarios.ForOwner(ownerId).Where(u => u.Id == usuarioId);
+        if (!await target.AnyAsync(ct)) throw new KeyNotFoundException("El usuario no existe en este espacio de trabajo.");
+
+        await db.AcquireAuthLockAsync(usuarioId, tx, ct);
+        return await target.SingleOrDefaultAsync(ct) ?? throw new KeyNotFoundException("El usuario no existe en este espacio de trabajo.");
+    }
 
     private async Task EnsureUserCapacityAsync(int ownerId, CancellationToken ct)
     {
@@ -213,13 +223,18 @@ public sealed class UsuarioService(AlafeDbContext db, ICurrentUserService curren
             throw new ForbiddenException("No puedes administrar un usuario con permisos que no tienes.");
     }
 
-    private async Task<List<int>> ValidateAgendasAsync(int ownerId, IReadOnlyList<int>? requestedIds, CancellationToken ct)
+    private async Task<HashSet<int>> ValidateAgendasAsync(int ownerId, IReadOnlyList<int>? requestedIds, HashSet<int> existingIds, CancellationToken ct)
     {
-        var ids = (requestedIds ?? Array.Empty<int>()).Distinct().ToList();
-        if (ids.Count == 0) return ids;
-        var count = await db.Agendas.ForOwner(ownerId).CountAsync(a => a.Activo && ids.Contains(a.Id), ct);
-        if (count != ids.Count) throw new ArgumentException("Una o más agendas no pertenecen a este espacio de trabajo o no están activas.");
-        return ids;
+        var ids = requestedIds ?? [];
+        var relevantIds = ids.Concat(existingIds).Distinct().ToArray();
+        if (relevantIds.Length == 0) return [];
+
+        var canDelegateAll = await permissionAccess.HasAsync("agendas.administrar", ct);
+        var eligibleAgendas = canDelegateAll
+            ? db.Agendas.ForOwner(ownerId).Where(a => a.Activo)
+            : agendaAccess.QueryAccessibleAgendas();
+        var delegableIds = await eligibleAgendas.Where(a => relevantIds.Contains(a.Id)).Select(a => a.Id).ToHashSetAsync(ct);
+        return AgendaDelegation.Resolve(ids, existingIds, delegableIds, preserveOutsideScope: !canDelegateAll);
     }
 
     private async Task RevokeRefreshTokensAsync(int ownerId, int userId, CancellationToken ct)
