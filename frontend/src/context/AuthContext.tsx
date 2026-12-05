@@ -65,15 +65,22 @@ function initializeSession(): Promise<AuthUser | null> {
   return initializationInFlight
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+export function AuthProvider({ children, deferSessionRestore = false }: {
+  children: ReactNode
+  deferSessionRestore?: boolean
+}) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
+    setAuthFailureHandler(() => setUser(null))
+    return () => setAuthFailureHandler(null)
+  }, [])
+
+  useEffect(() => {
+    if (deferSessionRestore || !isLoading) return
+
     let mounted = true
-    setAuthFailureHandler(() => {
-      if (mounted) setUser(null)
-    })
     void initializeSession()
       .then((restoredUser) => {
         if (mounted) setUser(restoredUser)
@@ -85,11 +92,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (mounted) setIsLoading(false)
       })
 
-    return () => {
-      mounted = false
-      setAuthFailureHandler(null)
-    }
-  }, [])
+    return () => { mounted = false }
+  }, [deferSessionRestore, isLoading])
 
   const login = useCallback(async (correo: string, password: string, recordarme: boolean) => {
     try {

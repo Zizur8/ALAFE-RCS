@@ -1,8 +1,9 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext'
 import WorkspaceLayout from './components/layout/WorkspaceLayout'
 import Home from './pages/Home'
+import LandingPage from './pages/Landing/LandingPage'
 import RegisterPage from './pages/RegisterPage'
 import ProtectedRoute from './routes/ProtectedRoute'
 import './pages/Home.css'
@@ -28,33 +29,35 @@ function RegisterRoute() {
 }
 
 function AppRoutes() {
+  const { pathname } = useLocation()
+
   return (
-    <Routes>
-      <Route path="/" element={<Navigate to="/login" replace />} />
-      <Route path="/login" element={<LoginRoute />} />
-      <Route path="/registro" element={<RegisterRoute />} />
-      <Route path="/movimientos" element={<Navigate to="/app" replace />} />
-      <Route path="/reportes" element={<Navigate to="/app" replace />} />
-      <Route path="/movements" element={<Navigate to="/app" replace />} />
-      <Route path="/reports" element={<Navigate to="/app" replace />} />
-      <Route path="/app/movimientos" element={<Navigate to="/app" replace />} />
-      <Route path="/app/reportes" element={<Navigate to="/app" replace />} />
-      <Route path="/app/movements" element={<Navigate to="/app" replace />} />
-      <Route path="/app/reports" element={<Navigate to="/app" replace />} />
-      <Route path="/app" element={<ProtectedRoute><WorkspaceLayout /></ProtectedRoute>} />
-      <Route path="*" element={<Navigate to="/login" replace />} />
-    </Routes>
+    <AuthProvider deferSessionRestore={pathname === '/'}>
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route element={<WorkspaceProvider><Outlet /></WorkspaceProvider>}>
+          <Route path="/login" element={<LoginRoute />} />
+          <Route path="/registro" element={<RegisterRoute />} />
+          <Route path="/movimientos" element={<Navigate to="/app" replace />} />
+          <Route path="/reportes" element={<Navigate to="/app" replace />} />
+          <Route path="/movements" element={<Navigate to="/app" replace />} />
+          <Route path="/reports" element={<Navigate to="/app" replace />} />
+          <Route path="/app/movimientos" element={<Navigate to="/app" replace />} />
+          <Route path="/app/reportes" element={<Navigate to="/app" replace />} />
+          <Route path="/app/movements" element={<Navigate to="/app" replace />} />
+          <Route path="/app/reports" element={<Navigate to="/app" replace />} />
+          <Route path="/app" element={<ProtectedRoute><WorkspaceLayout /></ProtectedRoute>} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Route>
+      </Routes>
+    </AuthProvider>
   )
 }
 
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <WorkspaceProvider>
-          <AppRoutes />
-        </WorkspaceProvider>
-      </AuthProvider>
+      <AppRoutes />
     </BrowserRouter>
   )
 }
