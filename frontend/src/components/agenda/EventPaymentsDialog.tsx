@@ -10,10 +10,12 @@ import './EventPaymentsDialog.css'
 export interface EventPaymentsDialogProps {
   open: boolean
   eventoId: number
-  canEdit: boolean
+  canRecord: boolean
+  canRefund: boolean
+  canVoid: boolean
   monedas?: MonedaCatalogo[]
   onClose: () => void
-  onChanged: (response: EventoMovimientosResponse) => void
+  onChanged: () => void
 }
 
 const conceptLabels: Record<ConceptoMovimiento, string> = {
@@ -59,7 +61,9 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<MovimientoError | null>(null)
-  const [operation, setOperation] = useState<TipoMovimiento>('Pago')
+  const [selectedOperation, setOperation] = useState<TipoMovimiento>('Pago')
+  const singleOperation = props.canRefund ? 'Devolucion' : 'Pago'
+  const operation = props.canRecord && props.canRefund ? selectedOperation : singleOperation
   const [concept, setConcept] = useState<ConceptoMovimiento>('Abono')
   const [conceptWasChosen, setConceptWasChosen] = useState(false)
   const [method, setMethod] = useState<MetodoPago>('Efectivo')
@@ -127,8 +131,8 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
     [amountNumber, currency, rateNumber, summary?.monedaCodigo])
   const currenciesForSelect = filterMonedasByUse(currencies, 'movimiento', currency)
   const currencySymbol = currenciesForSelect.find(item => item.codigo === currency)?.simbolo || '$'
-  const canPay = Boolean(summary && summary.estado !== 'Cancelado' && summary.saldoPendiente > 0)
-  const canRefund = Boolean(summary && summary.montoPagado > 0)
+  const canPay = Boolean(props.canRecord && summary && summary.estado !== 'Cancelado' && summary.saldoPendiente > 0)
+  const canRefund = Boolean(props.canRefund && summary && summary.montoPagado > 0)
 
   const effectiveConcept: ConceptoMovimiento =
     operation === 'Devolucion'
@@ -167,7 +171,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!summary || mutationRef.current) return
+    if (!summary || mutationRef.current || (operation === 'Pago' ? !canPay : !canRefund)) return
     setError(null)
     if (amountNumber <= 0) { setError({ message: 'Escribe un monto mayor que cero.' }); return }
     if (currency !== summary.monedaCodigo && rateNumber <= 0) { setError({ code: 'TIPO_CAMBIO_INVALIDO', message: 'Indica un tipo de cambio mayor que cero.' }); return }
@@ -192,6 +196,8 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
     try {
       const updated = await createMovimiento(props.eventoId, payload)
       if (!isCurrent()) return
+      props.onChanged()
+      if (!updated) { props.onClose(); return }
       setSummary(updated)
       setAmount('')
       setReference('')
@@ -199,7 +205,6 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
       setAmbiguity('')
       setConcept('Abono')
       setConceptWasChosen(false)
-      props.onChanged(updated)
     } catch (reason) {
       if (!isCurrent()) return
       const parsed = getMovimientoErrorMessage(reason)
@@ -215,7 +220,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
   }
 
   const confirmAnnul = async (movement: MovimientoDto) => {
-    if (mutationRef.current) return
+    if (!props.canVoid || mutationRef.current) return
     const motivo = annulReason.trim()
     if (motivo.length < 1 || motivo.length > 300) { setAnnulError('El motivo debe tener entre 1 y 300 caracteres.'); return }
     const payload: AnularMovimientoPayload = { motivo, rowVersion: movement.rowVersion }
@@ -227,9 +232,10 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
     try {
       const updated = await anularMovimiento(props.eventoId, movement.id, payload)
       if (!isCurrent()) return
+      props.onChanged()
+      if (!updated) { props.onClose(); return }
       setSummary(updated)
       setAnnullingId(null)
-      props.onChanged(updated)
     } catch (reason) {
       if (!isCurrent()) return
       const parsed = getMovimientoErrorMessage(reason)
@@ -261,16 +267,16 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
         </div>
 
         <div className="payments-content">
-          {props.canEdit && <section className="payments-form-panel" aria-labelledby="movement-form-title">
+          {(props.canRecord || props.canRefund) && <section className="payments-form-panel" aria-labelledby="movement-form-title">
             <div className="payments-section-heading"><div><h3 id="movement-form-title">Registrar movimiento</h3><p>El saldo se actualiza al guardar.</p></div></div>
             <div className="payments-tabs" role="tablist" aria-label="Tipo de operación">
-              <button type="button" role="tab" aria-selected={operation === 'Pago'} className={operation === 'Pago' ? 'is-active' : ''}
-                disabled={!canPay} onClick={() => setOperationMode('Pago')}>Registrar pago</button>
-              <button type="button" role="tab" aria-selected={operation === 'Devolucion'} className={operation === 'Devolucion' ? 'is-active' : ''}
-                disabled={!canRefund} onClick={() => setOperationMode('Devolucion')}>Devolución</button>
+              {props.canRecord && <button type="button" role="tab" aria-selected={operation === 'Pago'} className={operation === 'Pago' ? 'is-active' : ''}
+                disabled={!canPay} onClick={() => setOperationMode('Pago')}>Registrar pago</button>}
+              {props.canRefund && <button type="button" role="tab" aria-selected={operation === 'Devolucion'} className={operation === 'Devolucion' ? 'is-active' : ''}
+                disabled={!canRefund} onClick={() => setOperationMode('Devolucion')}>Devolución</button>}
             </div>
-            {!canPay && <p className="payments-hint" role="status">{summary.estado === 'Cancelado' ? 'Registrar pago está deshabilitado: el evento está cancelado.' : 'Registrar pago está deshabilitado: no hay saldo pendiente.'}</p>}
-            {!canRefund && <p className="payments-hint" role="status">Devolución está deshabilitada: no hay pagos disponibles para devolver.</p>}
+            {props.canRecord && !canPay && <p className="payments-hint" role="status">{summary.estado === 'Cancelado' ? 'Registrar pago está deshabilitado: el evento está cancelado.' : 'Registrar pago está deshabilitado: no hay saldo pendiente.'}</p>}
+            {props.canRefund && !canRefund && <p className="payments-hint" role="status">Devolución está deshabilitada: no hay pagos disponibles para devolver.</p>}
             {error && <div className="payments-feedback" role="alert"><p>{error.message}</p>{error.code === 'HORA_LOCAL_AMBIGUA' && <label className="payments-field payments-ambiguity">La hora ocurrió dos veces
               <span className="payments-select-wrap">
                 <select value={ambiguity} onChange={event => setAmbiguity(event.target.value as 'Antes' | 'Despues' | '')}>
@@ -357,7 +363,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
                   {movement.referencia && <p className="payments-detail-text"><strong>Referencia:</strong> {movement.referencia}</p>}
                   {movement.notas && <p className="payments-detail-text"><strong>Notas:</strong> {movement.notas}</p>}
                   {movement.anulado && <div className="payments-void-details"><p><strong>Motivo:</strong> {movement.motivoAnulacion}</p><span>Anuló {movement.anuladoPorNombre ?? '—'}{movement.anuladoEnUtc ? ` · ${utcDisplay(movement.anuladoEnUtc, summary.zonaHorariaIana, dateFormat)}` : ''}</span></div>}
-                  {props.canEdit && !movement.anulado && <div className="payments-annul-area">
+                  {props.canVoid && !movement.anulado && <div className="payments-annul-area">
                     {annullingId === movement.id ? <div className="payments-annul-form"><label className="payments-field">Motivo de anulación<textarea rows={2} maxLength={300} value={annulReason} onChange={event => setAnnulReason(event.target.value)} placeholder="Explica por qué se anula este movimiento" /></label>
                       {annulError && <p className="payments-annul-error" role="alert">{annulError}</p>}
                       <div><button type="button" className="payments-cancel-button" onClick={() => setAnnullingId(null)}>Volver</button><button type="button" className="payments-confirm-annul" disabled={annulSaving || !annulReason.trim()} onClick={() => void confirmAnnul(movement)}>{annulSaving ? 'Anulando…' : 'Confirmar anulación'}</button></div>
@@ -368,7 +374,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
             </ol>}
           </section>
         </div>
-        {!props.canEdit && <p className="payments-readonly-note">Tienes acceso de consulta. Para registrar pagos o devoluciones necesitas permiso de edición.</p>}
+        {!props.canRecord && !props.canRefund && !props.canVoid && <p className="payments-readonly-note">Tienes acceso de consulta al historial de movimientos.</p>}
       </div>}
     </section>
   </div>

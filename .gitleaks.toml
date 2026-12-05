@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "alafe-appsettings-key"
+description = "Literal de firma en appsettings"
+path = '''(?:^|/)appsettings(?:\.[^/]+)?\.json$'''
+regex = '''(?i)"Key"\s*:\s*"([^"\r\n]+)"'''
+secretGroup = 1
+
+[[rules.allowlists]]
+regexes = ['''^CHANGE_ME_WITH_A_RANDOM_KEY_OF_AT_LEAST_32_BYTES$''']

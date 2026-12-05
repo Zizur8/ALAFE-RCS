@@ -1,0 +1,91 @@
+:root {
+  --bg-app: #f8fafc;
+  --bg-surface: #fff;
+  --bg-subtle: #f1f5f9;
+  --bg-tint: #f0f9ff;
+  --border: #e2e8f0;
+  --border-control: #cbd5e1;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  /* Match the landing's rendered buttons and keep sky blue for accents. */
+  --brand-accent: #0284c7;
+  --brand-primary: #0369a1;
+  --brand-primary-hover: #075985;
+  --brand-primary-soft: #e0f2fe;
+  --brand-border: #98cce9;
+  --brand-text: var(--brand-primary-hover);
+  --brand-focus: var(--brand-primary);
+  --on-solid: #fff;
+
+  --status-success-text: #047857;
+  --status-success-bg: #ecfdf5;
+  --status-success-border: #a7e8cc;
+  --status-success-indicator: #059669;
+  --status-warning-text: #92400e;
+  --status-warning-bg: #fffbeb;
+  --status-warning-border: #f4db9d;
+  --status-warning-indicator: #d97706;
+  --status-danger-text: #b91c1c;
+  --status-danger-bg: #fef2f2;
+  --status-danger-border: #fecaca;
+  --status-danger-solid: #dc2626;
+  --status-danger-hover: #b91c1c;
+  --status-info-text: var(--brand-text);
+  --status-info-bg: var(--bg-tint);
+  --status-info-border: var(--brand-border);
+
+  /* The shared app bundle already loads this face from the landing stylesheet. */
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --radius-sm: .5rem;
+  --radius-md: .66rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.15rem;
+  --radius-pill: 999px;
+  --shadow-sm: 0 2px 4px rgb(3 105 161 / 17%);
+  --shadow-md: 0 10px 30px -10px rgb(15 23 42 / 8%), 0 4px 12px -4px rgb(2 132 199 / 6%);
+  --shadow-float: 0 16px 32px -12px rgb(15 23 42 / 24%), var(--shadow-md);
+  --focus-ring: 2px solid var(--brand-focus);
+  --focus-shadow: 0 0 0 3px var(--brand-primary-soft);
+  --overlay: rgb(15 23 42 / 45%);
+
+  --tap-target-min: 44px;
+  --field-font-mobile: 16px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+:root[data-theme='dark'] {
+  --bg-app: #0f172a;
+  --bg-surface: #162238;
+  --bg-subtle: #1e293b;
+  --bg-tint: #112a40;
+  --border: #354760;
+  --border-control: #526984;
+
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #a7b8cd;
+
+  --brand-primary-soft: #193d56;
+  --brand-border: #447892;
+  --brand-text: #bae6fd;
+  --brand-focus: #7dd3fc;
+
+  --status-success-text: #a7f3d0;
+  --status-success-bg: #142f2b;
+  --status-success-border: #397963;
+  --status-success-indicator: #6ee7b7;
+  --status-warning-text: #fde68a;
+  --status-warning-bg: #322917;
+  --status-warning-border: #80652f;
+  --status-warning-indicator: #fcd34d;
+  --status-danger-text: #fecaca;
+  --status-danger-bg: #3a242d;
+  --status-danger-border: #894f5b;
+
+  --shadow-sm: 0 2px 4px rgb(0 0 0 / 20%);
+  --shadow-md: 0 10px 30px -10px rgb(0 0 0 / 35%), 0 4px 12px -4px rgb(0 0 0 / 24%);
+  --shadow-float: 0 16px 32px -12px rgb(0 0 0 / 55%), var(--shadow-md);
+}

@@ -1,13 +1,11 @@
 using Alafe.Api.Services.Rules;
 using System.Data;
 using Alafe.Api.Data;
-using Alafe.Api.Data.Extensions;
 using Alafe.Api.DTOs.Auth;
 using Alafe.Api.Models;
 using Alafe.Api.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 
 namespace Alafe.Api.Services;
@@ -16,7 +14,8 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
     IJwtTokenService jwt, IOptions<JwtOptions> jwtOptions, IAgendaAccessService agendaAccess) : IAuthService
 {
     private static readonly TimeSpan ConcurrentRotationGraceWindow = TimeSpan.FromSeconds(10);
-    private static readonly string[] ReceptionistPermissions = ["eventos.consultar", "eventos.crear", "eventos.editar", "clientes.consultar", "clientes.gestionar"];
+    internal static readonly string[] ReceptionistPermissions =
+        ["eventos.consultar", "eventos.crear", "eventos.editar", "clientes.consultar", "clientes.gestionar", MovementPermissions.Read, MovementPermissions.Record];
     private readonly JwtOptions _jwtOptions = jwtOptions.Value;
 
     public async Task<AuthSessionResult> RegisterOwnerAsync(RegisterOwnerRequest request, string? ip, string? userAgent, CancellationToken ct = default)
@@ -93,13 +92,21 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
     public async Task<AuthSessionResult> LoginAsync(LoginRequest request, string? ip, string? userAgent, CancellationToken ct = default)
     {
         var correo = request.Correo.Trim().ToLowerInvariant();
-        var user = await db.Usuarios.Include(u => u.Propietario).Include(u => u.Rol).SingleOrDefaultAsync(u => u.Correo == correo, ct);
+        var usuarioId = await db.Usuarios.AsNoTracking().Where(u => u.Correo == correo)
+            .Select(u => (int?)u.Id).SingleOrDefaultAsync(ct)
+            ?? throw new UnauthorizedAccessException("Correo o contraseña incorrectos.");
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.AcquireAuthLockAsync(usuarioId, tx, ct);
+        var user = await db.Usuarios.Include(u => u.Propietario).Include(u => u.Rol)
+            .SingleOrDefaultAsync(u => u.Id == usuarioId && u.Correo == correo, ct);
         var valid = user is not null && passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) != PasswordVerificationResult.Failed;
         if (user is null || !valid || !SessionEligibility.IsEligible(user))
             throw new UnauthorizedAccessException("Correo o contraseña incorrectos.");
         user.UltimoAcceso = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
-        return await CreateSessionAsync(user, request.Recordarme, ip, userAgent, ct);
+        var session = await CreateSessionAsync(user, request.Recordarme, ip, userAgent, ct);
+        await tx.CommitAsync(ct);
+        return session;
     }
 
     public async Task<AuthSessionResult> RefreshAsync(string presentedRefreshToken, string? ip, string? userAgent, CancellationToken ct = default)
@@ -113,7 +120,7 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
             ?? throw new UnauthorizedAccessException("La sesión no es válida.");
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await AcquireAuthLockAsync(usuarioId, tx, ct);
+        await db.AcquireAuthLockAsync(usuarioId, tx, ct);
         var stored = await db.RefreshTokens.AsNoTracking()
             .Include(token => token.Usuario).ThenInclude(user => user!.Propietario)
             .Include(token => token.Usuario).ThenInclude(user => user!.Rol)
@@ -124,6 +131,14 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
             throw new UnauthorizedAccessException("La sesión no es válida.");
         }
         var now = DateTime.UtcNow;
+        var currentUser = stored.Usuario;
+        if (!stored.MatchesVersion(currentUser))
+        {
+            await db.RefreshTokens.Where(token => token.Id == stored.Id && token.RevocadoEn == null)
+                .ExecuteUpdateAsync(updates => updates.SetProperty(token => token.RevocadoEn, now), ct);
+            await tx.CommitAsync(ct);
+            throw new UnauthorizedAccessException("La sesión no es válida.");
+        }
         if (stored.RevocadoEn is not null)
         {
             if (!string.IsNullOrWhiteSpace(stored.ReemplazadoPorTokenHash)
@@ -148,7 +163,6 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
             await tx.CommitAsync(ct);
             throw new UnauthorizedAccessException("La sesión no es válida.");
         }
-        var currentUser = stored.Usuario;
         if (stored.ExpiraEn <= now || !SessionEligibility.IsEligible(currentUser))
         {
             await tx.RollbackAsync(ct);
@@ -175,6 +189,7 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
         db.RefreshTokens.Add(new RefreshToken
         {
             UsuarioId = currentUser!.Id,
+            TokenVersion = currentUser.TokenVersion,
             TokenHash = refreshTokenHash,
             Recordarme = stored.Recordarme,
             ExpiraEn = refreshExpires.UtcDateTime,
@@ -190,7 +205,7 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
     public async Task LogoutAsync(int usuarioId, string? refreshToken, LogoutRequest request, CancellationToken ct = default)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await AcquireAuthLockAsync(usuarioId, tx, ct);
+        await db.AcquireAuthLockAsync(usuarioId, tx, ct);
         var user = await db.Usuarios.SingleOrDefaultAsync(u => u.Id == usuarioId, ct) ?? throw new KeyNotFoundException("El usuario no existe.");
         var now = DateTime.UtcNow;
         if (request.CerrarTodasLasSesiones)
@@ -201,18 +216,26 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
         }
         else if (!string.IsNullOrWhiteSpace(refreshToken))
         {
-            var hash = jwt.ComputeHash(refreshToken);
-            var token = await db.RefreshTokens.SingleOrDefaultAsync(t => t.TokenHash == hash && t.UsuarioId == usuarioId && t.RevocadoEn == null, ct);
+            var token = await FindActiveRefreshInFamilyAsync(user, jwt.ComputeHash(refreshToken), ct);
             if (token is not null) token.RevocadoEn = now;
         }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }
 
-    private async Task AcquireAuthLockAsync(int usuarioId, IDbContextTransaction tx, CancellationToken ct)
+    private async Task<RefreshToken?> FindActiveRefreshInFamilyAsync(Usuario user, string hash, CancellationToken ct)
     {
-        var result = await db.Database.AcquireExclusiveAppLockAsync(tx, $"auth_refresh:{usuarioId}", 5000, ct);
-        if (result < 0) throw new ServiceUnavailableException("La sesión está ocupada; vuelve a intentar.", "AUTH_REFRESH_OCUPADO");
+        var tokens = db.RefreshTokens.Where(t => t.UsuarioId == user.Id && t.TokenVersion == user.TokenVersion);
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        string? nextHash = hash;
+        while (nextHash is not null && visited.Add(nextHash))
+        {
+            var token = await tokens.SingleOrDefaultAsync(t => t.TokenHash == nextHash, ct);
+            if (token is null || token.RevocadoEn is null) return token;
+            nextHash = token.ReemplazadoPorTokenHash;
+        }
+
+        return null;
     }
 
     public async Task<MeResponse> GetMeAsync(int usuarioId, CancellationToken ct = default)
@@ -237,7 +260,7 @@ public sealed class AuthService(AlafeDbContext db, IPasswordHasher<Usuario> pass
         var refreshToken = jwt.GenerateRefreshToken();
         var days = rememberMe ? _jwtOptions.RefreshTokenRememberMeDays : _jwtOptions.RefreshTokenDays;
         var refreshExpires = DateTimeOffset.UtcNow.AddDays(days);
-        db.RefreshTokens.Add(new RefreshToken { UsuarioId = user.Id, TokenHash = jwt.ComputeHash(refreshToken), Recordarme = rememberMe,
+        db.RefreshTokens.Add(new RefreshToken { UsuarioId = user.Id, TokenVersion = user.TokenVersion, TokenHash = jwt.ComputeHash(refreshToken), Recordarme = rememberMe,
             ExpiraEn = refreshExpires.UtcDateTime, CreadoEn = DateTime.UtcNow, IpCreacion = Truncate(ip, 45), UserAgent = Truncate(userAgent, 256) });
         await db.SaveChangesAsync(ct);
         return new AuthSessionResult(accessToken, accessExpires, refreshToken, refreshExpires);

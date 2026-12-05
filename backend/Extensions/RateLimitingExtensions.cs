@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Threading.RateLimiting;
+using Alafe.Api.Security;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -9,29 +10,11 @@ public static class RateLimitingExtensions
 {
     public static IServiceCollection AddAlafeRateLimiting(this IServiceCollection services)
     {
+        services.AddSingleton<LoginAccountRateLimiter>();
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.OnRejected = async (context, cancellationToken) =>
-            {
-                var httpContext = context.HttpContext;
-                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-                    httpContext.Response.Headers.RetryAfter = Math.Ceiling(retryAfter.TotalSeconds).ToString();
-
-                var problem = new ProblemDetails
-                {
-                    Status = StatusCodes.Status429TooManyRequests,
-                    Title = "Demasiadas solicitudes",
-                    Detail = "Se alcanzó el límite de solicitudes. Inténtalo de nuevo más tarde.",
-                    Instance = httpContext.Request.Path
-                };
-                problem.Extensions["code"] = "RATE_LIMITED";
-                problem.Extensions["traceId"] = httpContext.TraceIdentifier;
-                httpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-                httpContext.Response.ContentType = "application/problem+json";
-                await JsonSerializer.SerializeAsync(httpContext.Response.Body, problem,
-                    new JsonSerializerOptions(JsonSerializerDefaults.Web), cancellationToken);
-            };
+            options.OnRejected = (context, ct) => WriteRejectionAsync(context.HttpContext, context.Lease, ct);
 
             options.AddPolicy("auth-login", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -54,5 +37,27 @@ public static class RateLimitingExtensions
         });
 
         return services;
+    }
+
+    public static async ValueTask WriteRejectionAsync(HttpContext context, RateLimitLease lease, CancellationToken ct,
+        TimeSpan? fallbackRetryAfter = null)
+    {
+        var retryAfter = lease.TryGetMetadata(MetadataName.RetryAfter, out var estimate) ? estimate : fallbackRetryAfter;
+        if (retryAfter is { } delay)
+            context.Response.Headers.RetryAfter = Math.Max(1, Math.Ceiling(delay.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        var problem = new ProblemDetails
+        {
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = "Demasiadas solicitudes",
+            Detail = "Se alcanzó el límite de solicitudes. Inténtalo de nuevo más tarde.",
+            Instance = context.Request.Path
+        };
+        problem.Extensions["code"] = "RATE_LIMITED";
+        problem.Extensions["traceId"] = context.TraceIdentifier;
+        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.Response.ContentType = "application/problem+json";
+        await JsonSerializer.SerializeAsync(context.Response.Body, problem,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web), ct);
     }
 }
