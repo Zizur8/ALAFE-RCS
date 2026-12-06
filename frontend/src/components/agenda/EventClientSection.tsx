@@ -320,6 +320,8 @@ export default function EventClientSection({
                   id="client-search-input"
                   ref={clientSearchInputRef}
                   role="combobox"
+                  inputMode="search"
+                  enterKeyHint="search"
                   aria-expanded={clientSearchOpen}
                   aria-controls="client-options"
                   aria-autocomplete="list"
@@ -446,6 +448,8 @@ export default function EventClientSection({
             Nombre completo
             <input
               ref={newClientNameRef}
+              autoComplete="off"
+              enterKeyHint="next"
               required
               minLength={2}
               maxLength={150}
@@ -457,6 +461,9 @@ export default function EventClientSection({
             Teléfono
             <input
               ref={newClientPhoneRef}
+              type="tel"
+              autoComplete="off"
+              enterKeyHint="next"
               required
               minLength={4}
               maxLength={30}
@@ -470,6 +477,8 @@ export default function EventClientSection({
               Correo
               <input
                 type="email"
+                autoComplete="off"
+                enterKeyHint="next"
                 maxLength={180}
                 value={newClient.correo ?? ''}
                 onChange={(e) => setNewClient((c) => ({ ...c, correo: e.target.value }))}
@@ -479,6 +488,8 @@ export default function EventClientSection({
               Dirección
               <input
                 maxLength={250}
+                autoComplete="off"
+                enterKeyHint="next"
                 value={newClient.direccion ?? ''}
                 onChange={(e) => setNewClient((c) => ({ ...c, direccion: e.target.value }))}
               />
@@ -487,6 +498,7 @@ export default function EventClientSection({
               Notas
               <textarea
                 rows={2}
+                autoComplete="off"
                 maxLength={500}
                 value={newClient.notas ?? ''}
                 onChange={(e) => setNewClient((c) => ({ ...c, notas: e.target.value }))}

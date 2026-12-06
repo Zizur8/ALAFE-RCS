@@ -58,6 +58,7 @@ export default function EventScheduleSection({
           Nombre del evento
           <input
             data-field="titulo"
+            enterKeyHint="next"
             aria-invalid={invalidFields.includes('titulo')}
             className={invalidFields.includes('titulo') ? 'field-invalid' : undefined}
             maxLength={200}

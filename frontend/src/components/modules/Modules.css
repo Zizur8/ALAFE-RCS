@@ -805,3 +805,11 @@
 
 .module-stat strong, .balance-card strong, .bar-chart__axis, .bar-chart__column,
 .status-legend strong, .module-data-list dd, .breakdown-list dd { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1023px), (pointer: coarse) {
+  .users-close { flex-basis: var(--tap-target-min); }
+  .users-dialog__footer, .clients-pagination nav, .users-pagination nav {
+    flex-wrap: wrap;
+  }
+  .password-input input { min-height: var(--tap-target-min); }
+}

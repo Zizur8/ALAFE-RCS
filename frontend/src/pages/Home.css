@@ -150,3 +150,8 @@
   *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition-duration: .01ms !important; }
   .site-header, .intro > .eyebrow, .intro > h1, .intro > .intro__copy, .intro > .intro__proof, .login-panel { opacity: 1; transform: none; }
 }
+
+@media (max-width: 1023px), (pointer: coarse) {
+  .input-wrap { min-height: calc(var(--tap-target-min) + 2px); }
+  .form-meta { flex-wrap: wrap; }
+}

@@ -699,3 +699,16 @@
     transition: none;
   }
 }
+
+@media (max-width: 1023px), (pointer: coarse) {
+  .calendarGrid {
+    grid-template-columns: repeat(7, minmax(var(--tap-target-min), 1fr));
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .monthControls button {
+    width: var(--tap-target-min);
+    height: var(--tap-target-min);
+  }
+}

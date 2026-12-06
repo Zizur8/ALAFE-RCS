@@ -3,14 +3,30 @@ export function isUsdMxnPair(currencyA: string, currencyB: string): boolean {
 }
 
 export function normalizeDecimalInput(value: string, maxDecimals: number): string | null {
-  if (!/^\d*(?:\.\d*)?$/.test(value)) return null
-  const hasDecimal = value.includes('.')
-  const [integerPart = '', decimalPart = ''] = value.split('.')
+  const text = value.trim()
+  if (!text) return ''
+  if (!/^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(text)) return null
+
+  // A comma followed by three digits can represent a thousands group.
+  if (/^[1-9]\d{0,2},\d{3}$/.test(text)) return null
+
+  const parts = text.split(/[.,]/)
+  const [integerPart = '', decimalPart = ''] = parts
   if (decimalPart.length > maxDecimals) return null
-  if (!value) return ''
+  const hasDecimal = parts.length === 2
 
   const normalizedInteger = integerPart.replace(/^0+(?=\d)/, '') || '0'
   return `${normalizedInteger}${hasDecimal ? `.${decimalPart}` : ''}`
+}
+
+export function parseDecimalInput(value: string, maxDecimals: number): number {
+  const normalized = normalizeDecimalInput(value, maxDecimals)
+  const number = normalized ? Number(normalized) : Number.NaN
+  return Number.isFinite(number) ? number : Number.NaN
+}
+
+export function decimalInputError(maxDecimals: number): string {
+  return `Usa punto o coma decimal y hasta ${maxDecimals} decimales. Evita separadores de miles. Si el valor es ambiguo, usa punto decimal.`
 }
 
 export function calculateEquivalent(

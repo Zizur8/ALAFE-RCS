@@ -50,3 +50,42 @@ a { color: inherit; text-decoration: none; }
 :where(#root > :not(.lp-root)) :where(input[type='checkbox'], input[type='radio']) {
   accent-color: var(--brand-primary);
 }
+
+@media (max-width: 1023px), (pointer: coarse) {
+  /* Component font shorthands and compact sizes still apply to mouse-driven desktops. */
+  :is(input, textarea, select) {
+    font-size: var(--field-font-mobile) !important;
+  }
+
+  :is(
+    button,
+    summary,
+    label:has(> input:is([type='checkbox'], [type='radio']))
+  ):not(:disabled, [aria-disabled='true'], label:has(> input:disabled)):active {
+    opacity: .76;
+  }
+
+  :is(button, summary, label:has(> input:is([type='checkbox'], [type='radio']))) {
+    min-width: var(--tap-target-min) !important;
+    min-height: var(--tap-target-min) !important;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :is(select, input:not([type='checkbox'], [type='radio'], [type='hidden'])) {
+    min-height: var(--tap-target-min) !important;
+  }
+
+  :is(nav a[href], a.brand) {
+    display: inline-flex;
+    align-items: center;
+    min-width: var(--tap-target-min);
+    min-height: var(--tap-target-min);
+  }
+
+  a[href] { touch-action: manipulation; }
+  a[href]:active { opacity: .76; }
+}

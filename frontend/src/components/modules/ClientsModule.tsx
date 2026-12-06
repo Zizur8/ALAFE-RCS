@@ -458,6 +458,8 @@ export default function ClientsModule() {
                 <span aria-hidden="true">⌕</span>
                 <input
                   type="search"
+                  inputMode="search"
+                  enterKeyHint="search"
                   placeholder="Buscar por nombre, teléfono, correo o dirección"
                   aria-label="Buscar clientes"
                   value={searchInput}

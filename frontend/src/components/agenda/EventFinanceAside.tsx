@@ -106,6 +106,7 @@ export default function EventFinanceAside({
               className={invalidFields.includes('costoBase') ? 'field-invalid' : undefined}
               type="text"
               inputMode="decimal"
+              enterKeyHint="next"
               placeholder="0.00"
               value={form.costoBase}
               onChange={(e) => onDecimalChange('costoBase', e.target.value)}
@@ -131,6 +132,7 @@ export default function EventFinanceAside({
               className={invalidFields.includes('horasExtra') ? 'field-invalid' : undefined}
               type="text"
               inputMode="numeric"
+              enterKeyHint="next"
               placeholder="0"
               value={form.horasExtra}
               onKeyDown={handleExtraHoursKeyDown}
@@ -159,6 +161,7 @@ export default function EventFinanceAside({
               className={invalidFields.includes('costoHoraExtra') ? 'field-invalid' : undefined}
               type="text"
               inputMode="decimal"
+              enterKeyHint="next"
               placeholder="0.00"
               value={form.costoHoraExtra}
               onChange={(e) => onDecimalChange('costoHoraExtra', e.target.value)}
@@ -182,6 +185,7 @@ export default function EventFinanceAside({
               className={invalidFields.includes('anticipo') ? 'field-invalid' : undefined}
                 type="text"
                 inputMode="decimal"
+              enterKeyHint="next"
                 autoComplete="off"
                 placeholder="0.00"
                 value={form.anticipo}
@@ -215,6 +219,7 @@ export default function EventFinanceAside({
                 <input
                   type="text"
                   inputMode="decimal"
+                  enterKeyHint="next"
                   autoComplete="off"
                   placeholder="0.0000"
                   data-field="tipoCambio"
@@ -256,6 +261,7 @@ export default function EventFinanceAside({
               <label className="composer-field">
                 Referencia (opcional)
                 <input
+                  enterKeyHint="next"
                   maxLength={100}
                   value={advanceReference}
                   onChange={(e) => onSetAdvanceReference(e.target.value)}

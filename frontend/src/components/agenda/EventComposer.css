@@ -292,3 +292,16 @@
 }
 
 .duration-pill, .schedule-grid__subhead, .effective-end-note, .cost-summary { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1023px), (pointer: coarse) {
+  .client-search-field__clear,
+  .client-search-field__toggle,
+  .hours-stepper button {
+    flex-basis: var(--tap-target-min);
+  }
+
+  .client-search-field input { min-height: var(--tap-target-min) !important; }
+  .client-options__header, .selected-client__actions, .new-client-actions { flex-wrap: wrap; }
+  .composer-field:has(> .hours-stepper) { grid-column: 1 / -1; }
+  .hours-stepper input { flex: 1 1 0; }
+}

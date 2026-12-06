@@ -475,6 +475,9 @@ export default function UsersModule() {
                 <span aria-hidden="true">⌕</span>
                 <input
                   type="search"
+                  inputMode="search"
+                  enterKeyHint="search"
+                  aria-label="Buscar usuarios por nombre o correo"
                   placeholder="Buscar por nombre o correo"
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
@@ -721,6 +724,7 @@ export default function UsersModule() {
                             required
                             minLength={8}
                             type={showUserPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
                             value={userDraft.password}
                             onChange={(event) =>
                               setUserDraft({ ...userDraft, password: event.target.value })
@@ -755,6 +759,7 @@ export default function UsersModule() {
                       Teléfono
                       <input
                         required
+                        type="tel"
                         value={userDraft.telefono}
                         onChange={(event) =>
                           setUserDraft({ ...userDraft, telefono: event.target.value })
@@ -899,6 +904,8 @@ export default function UsersModule() {
                       required
                       minLength={8}
                       type="password"
+                      autoComplete="new-password"
+                      enterKeyHint="next"
                       value={newPassword}
                       onChange={(event) => setNewPassword(event.target.value)}
                     />
@@ -908,6 +915,8 @@ export default function UsersModule() {
                     <input
                       required
                       type="password"
+                      autoComplete="new-password"
+                      enterKeyHint="done"
                       value={confirmPassword}
                       onChange={(event) => setConfirmPassword(event.target.value)}
                     />

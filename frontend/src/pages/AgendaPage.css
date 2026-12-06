@@ -1474,3 +1474,31 @@
   }
   .event-dialog { max-height: min(90dvh, 700px, calc(100dvh - max(18px, var(--safe-top)) - max(18px, var(--safe-bottom)))); }
 }
+
+@media (max-width: 1023px), (pointer: coarse) {
+  .month-grid {
+    grid-template-columns: repeat(7, minmax(calc(var(--tap-target-min) + 1px), 1fr));
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .month-grid__cell { padding-inline: 0; }
+  .calendar-day__event { white-space: normal; }
+  .event-dialog__actions, .month-controls { flex-wrap: wrap; }
+
+  .settings-hours-row__time { height: var(--tap-target-min); }
+  .settings-hours-row__closed { position: static; }
+}
+
+@media (max-width: 480px) {
+  .settings-hours-table__header, .settings-hours-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .settings-hours-table__header > span:is(:first-child, :nth-child(3)),
+  .settings-hours-row__separator { display: none; }
+
+  .agenda-toggle--compact { grid-column: 1 / -1; flex-wrap: wrap; align-content: center; }
+  .agenda-toggle--compact input { top: 0; transform: none; height: var(--tap-target-min); }
+  .settings-hours-row__time { padding-inline: 2px; }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useWorkspace } from '../../context/WorkspaceContext'
 import { filterMonedasByUse, getMonedas, type MonedaCatalogo } from '../../features/catalogos/catalogosService'
@@ -19,7 +19,7 @@ import type {
   EventoTraslapeMeta,
 } from '../../features/eventos/types'
 import { getEventoErrorMessage } from '../../features/eventos/useEventosAgenda'
-import { calculateEquivalent, isUsdMxnPair, normalizeDecimalInput } from '../../features/eventos/currencyUtils'
+import { calculateEquivalent, decimalInputError, isUsdMxnPair, parseDecimalInput } from '../../features/eventos/currencyUtils'
 import EventClientSection from './EventClientSection'
 import EventFinanceAside from './EventFinanceAside'
 import EventScheduleSection, { type EventComposerFormState } from './EventScheduleSection'
@@ -215,17 +215,14 @@ export default function EventComposer(props: EventComposerProps) {
     setInvalidFields((fields) => fields.filter((field) => field !== key))
   }
 
-  const total = useMemo(
-    () =>
-      Math.round(
-        ((Number(form.costoBase) || 0) +
-          (Number(form.horasExtra) || 0) * (Number(form.costoHoraExtra) || 0)) *
-          100,
-      ) / 100,
-    [form.costoBase, form.horasExtra, form.costoHoraExtra],
-  )
-  const advance = (isEdit || canRecordAdvance) && form.anticipo.trim() !== '' ? Number(form.anticipo) : 0
-  const paid = calculateEquivalent(advance, form.anticipoMoneda, effectiveCurrency, Number(form.tipoCambio) || 0)
+  const costoBase = parseDecimalInput(form.costoBase, 2)
+  const costoHoraExtra = form.costoHoraExtra.trim() ? parseDecimalInput(form.costoHoraExtra, 2) : 0
+  const advance = (isEdit || canRecordAdvance) && form.anticipo.trim()
+    ? parseDecimalInput(form.anticipo, 2)
+    : 0
+  const rate = parseDecimalInput(form.tipoCambio, 4)
+  const total = Math.round(((costoBase || 0) + (Number(form.horasExtra) || 0) * (costoHoraExtra || 0)) * 100) / 100
+  const paid = calculateEquivalent(advance || 0, form.anticipoMoneda, effectiveCurrency, rate || 0)
   const displayedTotal = total
   const displayedPaid = isEdit && detail ? detail.montoPagado : paid
   const displayedBalance = Math.max(0, displayedTotal - displayedPaid)
@@ -262,36 +259,6 @@ export default function EventComposer(props: EventComposerProps) {
 
   const handleExtraHoursChange = (value: string) => {
     if (/^\d*$/.test(value)) update('horasExtra', value)
-  }
-
-  const handleDecimalChange = (
-    key: 'costoBase' | 'costoHoraExtra' | 'anticipo',
-    value: string,
-  ) => {
-    let normalized = value
-    const comma = value.lastIndexOf(',')
-    const dot = value.lastIndexOf('.')
-    if (comma >= 0 && dot >= 0) {
-      normalized =
-        comma > dot ? value.replace(/\./g, '').replace(',', '.') : value.replace(/,/g, '')
-    } else if (comma >= 0) normalized = value.replace(',', '.')
-    const decimalValue = normalizeDecimalInput(normalized, 2)
-    if (decimalValue !== null) {
-      update(key, decimalValue)
-      if (error?.code === 'COSTO_INVALIDO') setError(null)
-    } else {
-      setInvalidFields([key])
-      setError({
-        code: 'COSTO_INVALIDO',
-        message:
-          'Usa solo números y hasta dos decimales; puedes separar los decimales con punto o coma.',
-      })
-    }
-  }
-
-  const handleExchangeRateChange = (value: string) => {
-    const normalized = normalizeDecimalInput(value, 4)
-    if (normalized !== null) update('tipoCambio', normalized)
   }
 
   const save = async (ev: FormEvent) => {
@@ -339,22 +306,20 @@ export default function EventComposer(props: EventComposerProps) {
         return
       }
     }
-    const costoBase = form.costoBase.trim() === '' ? Number.NaN : Number(form.costoBase)
     if (!Number.isFinite(costoBase) || costoBase < 0) {
-      reject(form.costoBase.trim() === '' ? 'Ingresa el costo base del evento.' : 'Indica un costo base válido, mayor o igual que cero.', 'costoBase')
+      reject(form.costoBase.trim() === '' ? 'Ingresa el costo base del evento.' : decimalInputError(2), 'costoBase')
       return
     }
     if (!hasValidExtraHours) {
       reject('Las horas extra deben ser un número entero igual o mayor que cero.', 'horasExtra', 'HORAS_EXTRA_INVALIDAS')
       return
     }
-    const costoHoraExtra = form.costoHoraExtra.trim() === '' ? 0 : Number(form.costoHoraExtra)
     if (!Number.isFinite(costoHoraExtra) || costoHoraExtra < 0) {
-      reject('Indica un costo por hora extra válido, mayor o igual que cero.', 'costoHoraExtra')
+      reject(decimalInputError(2), 'costoHoraExtra')
       return
     }
     if (!isEdit && (!Number.isFinite(advance) || advance < 0)) {
-      reject('Indica un anticipo válido, mayor o igual que cero.', 'anticipo')
+      reject(decimalInputError(2), 'anticipo')
       return
     }
     if (!isEdit && form.anticipoMoneda === effectiveCurrency && advance > total) {
@@ -362,9 +327,8 @@ export default function EventComposer(props: EventComposerProps) {
       return
     }
     if (!isEdit && advance > 0 && form.anticipoMoneda !== effectiveCurrency) {
-      const rate = Number(form.tipoCambio)
       if (!Number.isFinite(rate) || rate <= 0) {
-        reject('Indica un tipo de cambio mayor que cero para convertir el anticipo.', 'tipoCambio', 'TIPO_CAMBIO_INVALIDO')
+        reject(!Number.isFinite(rate) && form.tipoCambio.trim() ? decimalInputError(4) : 'Indica un tipo de cambio mayor que cero para convertir el anticipo.', 'tipoCambio', 'TIPO_CAMBIO_INVALIDO')
         return
       }
     }
@@ -408,7 +372,7 @@ export default function EventComposer(props: EventComposerProps) {
       anticipoTipoCambio: isEdit
         ? (detail?.anticipoTipoCambio ?? null)
         : advance && form.anticipoMoneda !== effectiveCurrency
-          ? Number(form.tipoCambio) || null
+          ? rate || null
           : null,
       anticipoMetodoPago: !isEdit && advance > 0 ? advanceMethod : null,
       anticipoReferencia: !isEdit && advance > 0 ? advanceReference.trim() || null : null,
@@ -599,8 +563,8 @@ export default function EventComposer(props: EventComposerProps) {
                 editHasUnsavedChanges={editHasUnsavedChanges}
                 canOpenPayments={Boolean(isEdit && detail && props.onOpenPayments)}
                 onUpdate={update}
-                onDecimalChange={handleDecimalChange}
-                onExchangeRateChange={handleExchangeRateChange}
+                onDecimalChange={update}
+                onExchangeRateChange={(value) => update('tipoCambio', value)}
                 onExtraHoursChange={handleExtraHoursChange}
                 onSetAdvanceMethod={setAdvanceMethod}
                 onSetAdvanceReference={setAdvanceReference}

@@ -541,3 +541,8 @@
 
 
 .payments-dates, .payments-audit-date, .payments-void-details { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1023px), (pointer: coarse) {
+  .payments-close { flex-basis: var(--tap-target-min); }
+  .payments-money-input { min-height: calc(var(--tap-target-min) + 2px); }
+}

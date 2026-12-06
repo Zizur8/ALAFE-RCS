@@ -19,7 +19,7 @@ import {
   type ConfiguracionOperativaAgenda,
   type FormatoFecha,
 } from '../../features/configuracion/configuracionService'
-import { normalizeDecimalInput } from '../../features/eventos/currencyUtils'
+import { decimalInputError, parseDecimalInput } from '../../features/eventos/currencyUtils'
 
 interface AgendaRow
   extends Pick<
@@ -306,9 +306,13 @@ export default function AgendaSettings() {
 
   const saveGlobal = async () => {
     if (!globalConfig || !canEditGlobal) return
-    const rateText = tipoCambioUsdMxnInput.trim()
-    const tipoCambioUsdMxn = rateText ? Number(rateText) : Number.NaN
-    if (!/^\d+(?:\.\d{0,4})?$/.test(rateText) || !Number.isFinite(tipoCambioUsdMxn) || tipoCambioUsdMxn <= 0 || tipoCambioUsdMxn > 999999.9999) {
+    const tipoCambioUsdMxn = parseDecimalInput(tipoCambioUsdMxnInput, 4)
+    if (!Number.isFinite(tipoCambioUsdMxn) && tipoCambioUsdMxnInput.trim()) {
+      setGlobalError(decimalInputError(4))
+      setGlobalMessage('')
+      return
+    }
+    if (!Number.isFinite(tipoCambioUsdMxn) || tipoCambioUsdMxn <= 0 || tipoCambioUsdMxn > 999999.9999) {
       setGlobalError('Ingresa un tipo de cambio mayor que cero y hasta 999999.9999, con un máximo de 4 decimales.')
       setGlobalMessage('')
       return
@@ -508,8 +512,8 @@ export default function AgendaSettings() {
                         disabled={!canEditGlobal}
                         value={tipoCambioUsdMxnInput}
                         onChange={(event) => {
-                          const normalized = normalizeDecimalInput(event.target.value, 4)
-                          if (normalized !== null) setTipoCambioUsdMxnInput(normalized)
+                          setTipoCambioUsdMxnInput(event.target.value)
+                          setGlobalError('')
                         }}
                         aria-label="Tipo de cambio del dólar (1 USD = MXN)"
                         aria-invalid={Boolean(globalError)}
@@ -1053,45 +1057,49 @@ export default function AgendaSettings() {
                             <em className="settings-hours-row__closed">Cerrado</em>
                           )}
                         </label>
-                        <input
-                          className="settings-hours-row__time"
-                          role="cell"
-                          type="time"
-                          step={60}
-                          disabled={!canEditAgenda || agendaSaving || !schedule.activo}
-                          value={schedule.horaInicio}
-                          onChange={(event) =>
-                            setAgendaDraft({
-                              ...agendaDraft,
-                              horariosPorDia: agendaDraft.horariosPorDia.map((item) =>
-                                item.diaSemana === schedule.diaSemana
-                                  ? { ...item, horaInicio: event.target.value }
-                                  : item,
-                              ),
-                            })
-                          }
-                        />
+                        <span role="cell">
+                          <input
+                            className="settings-hours-row__time"
+                            aria-label={`Hora de inicio del ${DAY_NAMES[schedule.diaSemana - 1]}`}
+                            type="time"
+                            step={60}
+                            disabled={!canEditAgenda || agendaSaving || !schedule.activo}
+                            value={schedule.horaInicio}
+                            onChange={(event) =>
+                              setAgendaDraft({
+                                ...agendaDraft,
+                                horariosPorDia: agendaDraft.horariosPorDia.map((item) =>
+                                  item.diaSemana === schedule.diaSemana
+                                    ? { ...item, horaInicio: event.target.value }
+                                    : item,
+                                ),
+                              })
+                            }
+                          />
+                        </span>
                         <span className="settings-hours-row__separator" aria-hidden="true">
                           —
                         </span>
-                        <input
-                          className="settings-hours-row__time"
-                          role="cell"
-                          type="time"
-                          step={60}
-                          disabled={!canEditAgenda || agendaSaving || !schedule.activo}
-                          value={schedule.horaFin}
-                          onChange={(event) =>
-                            setAgendaDraft({
-                              ...agendaDraft,
-                              horariosPorDia: agendaDraft.horariosPorDia.map((item) =>
-                                item.diaSemana === schedule.diaSemana
-                                  ? { ...item, horaFin: event.target.value }
-                                  : item,
-                              ),
-                            })
-                          }
-                        />
+                        <span role="cell">
+                          <input
+                            className="settings-hours-row__time"
+                            aria-label={`Hora de fin del ${DAY_NAMES[schedule.diaSemana - 1]}`}
+                            type="time"
+                            step={60}
+                            disabled={!canEditAgenda || agendaSaving || !schedule.activo}
+                            value={schedule.horaFin}
+                            onChange={(event) =>
+                              setAgendaDraft({
+                                ...agendaDraft,
+                                horariosPorDia: agendaDraft.horariosPorDia.map((item) =>
+                                  item.diaSemana === schedule.diaSemana
+                                    ? { ...item, horaFin: event.target.value }
+                                    : item,
+                                ),
+                              })
+                            }
+                          />
+                        </span>
                       </div>
                     ))}
                   </div>

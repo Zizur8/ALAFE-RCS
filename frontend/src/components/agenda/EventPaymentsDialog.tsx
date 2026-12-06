@@ -4,7 +4,7 @@ import { anularMovimiento, createMovimiento, getEventoMovimientos } from '../../
 import { getMovimientoErrorMessage, type AnularMovimientoPayload, type ConceptoMovimiento, type CreateMovimientoPayload, type EventoMovimientosResponse, type MetodoPago, type MovimientoDto, type MovimientoError, type TipoMovimiento } from '../../features/movimientos/types'
 import { filterMonedasByUse, getMonedas, type MonedaCatalogo } from '../../features/catalogos/catalogosService'
 import { useWorkspace } from '../../context/WorkspaceContext'
-import { calculateEquivalent, exchangeHelpText, exchangeQuote, formatCurrencyAmount, isUsdMxnPair, normalizeDecimalInput } from '../../features/eventos/currencyUtils'
+import { calculateEquivalent, decimalInputError, exchangeHelpText, exchangeQuote, formatCurrencyAmount, isUsdMxnPair, parseDecimalInput } from '../../features/eventos/currencyUtils'
 import './EventPaymentsDialog.css'
 
 export interface EventPaymentsDialogProps {
@@ -45,11 +45,6 @@ function utcDisplay(value: string | null, timeZone: string, dateFormat: Paramete
   if (!value) return '—'
   const parts = utcParts(value, timeZone)
   return `${formatLocalDate(`${parts.date}T${parts.time}:00`, dateFormat)} · ${formatLocalClock(`${parts.date}T${parts.time}:00`)}`
-}
-
-function amountValue(value: string) {
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : 0
 }
 
 export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
@@ -125,9 +120,9 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
     return () => { live = false }
   }, [props.open, props.eventoId, props.monedas])
 
-  const amountNumber = amountValue(amount)
-  const rateNumber = amountValue(exchangeRate)
-  const equivalent = useMemo(() => calculateEquivalent(amountNumber, currency, summary?.monedaCodigo ?? currency, rateNumber),
+  const amountNumber = parseDecimalInput(amount, 2)
+  const rateNumber = parseDecimalInput(exchangeRate, 4)
+  const equivalent = useMemo(() => calculateEquivalent(amountNumber || 0, currency, summary?.monedaCodigo ?? currency, rateNumber || 0),
     [amountNumber, currency, rateNumber, summary?.monedaCodigo])
   const currenciesForSelect = filterMonedasByUse(currencies, 'movimiento', currency)
   const currencySymbol = currenciesForSelect.find(item => item.codigo === currency)?.simbolo || '$'
@@ -137,7 +132,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
   const effectiveConcept: ConceptoMovimiento =
     operation === 'Devolucion'
       ? 'Devolucion'
-      : conceptWasChosen || !summary || amountNumber <= 0
+      : conceptWasChosen || !summary || !(amountNumber > 0)
         ? concept
         : summary.horasExtra > 0 && equivalent === Math.round(summary.horasExtra * summary.costoHoraExtra * 100) / 100
           ? 'HorasExtra'
@@ -154,11 +149,8 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
   }
 
   const onAmountChange = (value: string) => {
-    const normalized = normalizeDecimalInput(value, 2)
-    if (normalized !== null) {
-      setAmount(normalized)
-      setConceptWasChosen(false)
-    }
+    setAmount(value)
+    setConceptWasChosen(false)
   }
 
   const onCurrencyChange = (nextCurrency: string) => {
@@ -173,8 +165,14 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
     event.preventDefault()
     if (!summary || mutationRef.current || (operation === 'Pago' ? !canPay : !canRefund)) return
     setError(null)
-    if (amountNumber <= 0) { setError({ message: 'Escribe un monto mayor que cero.' }); return }
-    if (currency !== summary.monedaCodigo && rateNumber <= 0) { setError({ code: 'TIPO_CAMBIO_INVALIDO', message: 'Indica un tipo de cambio mayor que cero.' }); return }
+    if (!Number.isFinite(amountNumber) || amountNumber <= 0) {
+      setError({ message: !Number.isFinite(amountNumber) && amount.trim() ? decimalInputError(2) : 'Escribe un monto mayor que cero.' })
+      return
+    }
+    if (currency !== summary.monedaCodigo && (!Number.isFinite(rateNumber) || rateNumber <= 0)) {
+      setError({ code: 'TIPO_CAMBIO_INVALIDO', message: !Number.isFinite(rateNumber) && exchangeRate.trim() ? decimalInputError(4) : 'Indica un tipo de cambio mayor que cero.' })
+      return
+    }
     if (!paymentDate || !paymentTime) { setError({ message: 'Indica la fecha y la hora del pago.' }); return }
     const payload: CreateMovimientoPayload = {
       tipo: operation,
@@ -294,7 +292,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
 
               <div className="payments-field-row payments-field-row--amount">
                 <label className="payments-field">Monto
-                  <div className="payments-money-input"><span>{currencySymbol}</span><input aria-label="Monto" type="text" inputMode="decimal" autoComplete="off" placeholder="0.00" value={amount} onChange={event => onAmountChange(event.target.value)} /></div>
+                  <div className="payments-money-input"><span>{currencySymbol}</span><input aria-label="Monto" type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" placeholder="0.00" value={amount} onChange={event => onAmountChange(event.target.value)} /></div>
                 </label>
                 <label className="payments-field">Moneda
                   <span className="payments-select-wrap">
@@ -307,7 +305,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
               </div>
               {currency !== summary.monedaCodigo && <div className="payments-field-row payments-exchange-row">
                 <label className="payments-field">Tipo de cambio
-                  <input type="text" inputMode="decimal" autoComplete="off" placeholder="1.0000" value={exchangeRate} onChange={event => { const normalized = normalizeDecimalInput(event.target.value, 4); if (normalized !== null) { setExchangeRate(normalized); setConceptWasChosen(false) } }} />
+                  <input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" placeholder="1.0000" value={exchangeRate} onChange={event => { setExchangeRate(event.target.value); setConceptWasChosen(false) }} />
                   <small>{exchangeHelpText(currency, summary.monedaCodigo, tipoCambioUsdMxn)}</small>
                 </label>
                 <div className="payments-equivalent"><span>Equivalente</span><strong>{formatCurrencyAmount(equivalent, summary.monedaCodigo)}</strong></div>
@@ -331,7 +329,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
                 <label className="payments-field">Hora<input type="time" value={paymentTime} onChange={event => { setPaymentTime(event.target.value); setAmbiguity('') }} /></label>
               </div></fieldset>
 
-              <label className="payments-field">Referencia <span className="payments-optional">opcional</span><input maxLength={100} value={reference} onChange={event => setReference(event.target.value)} placeholder={method === 'Transferencia' ? 'Folio SPEI / últimos 4 dígitos' : 'Número de recibo o referencia'} /></label>
+              <label className="payments-field">Referencia <span className="payments-optional">opcional</span><input enterKeyHint="next" maxLength={100} value={reference} onChange={event => setReference(event.target.value)} placeholder={method === 'Transferencia' ? 'Folio SPEI / últimos 4 dígitos' : 'Número de recibo o referencia'} /></label>
               <label className="payments-field">Notas <span className="payments-optional">opcional</span><textarea rows={2} maxLength={300} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Detalle adicional…" /></label>
               <button type="submit" className={`payments-submit ${operation === 'Devolucion' ? 'payments-submit--refund' : ''}`} disabled={saving || annulSaving || (operation === 'Pago' ? !canPay : !canRefund)}>
                 {saving ? 'Guardando…' : operation === 'Pago' ? 'Registrar pago' : 'Registrar devolución'}
