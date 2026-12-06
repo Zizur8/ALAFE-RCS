@@ -676,6 +676,23 @@
   .heroBenefits { column-gap: .77rem; }
 }
 
+@media (max-width: 1023px) {
+  .root {
+    min-height: 100dvh;
+    padding-inline: var(--safe-left) var(--safe-right);
+    padding-bottom: var(--safe-bottom);
+  }
+
+  .header { padding-top: var(--safe-top); }
+  .skipLink {
+    inset-block-start: calc(.5rem + var(--safe-top));
+    inset-inline-start: calc(.5rem + var(--safe-left));
+  }
+  .root :is(section[id], .main) {
+    scroll-margin-block-start: calc(var(--lp-header-offset) + var(--safe-top));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .root *, .root *::before, .root *::after {
     animation: none;

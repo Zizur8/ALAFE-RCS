@@ -1,5 +1,5 @@
 #root { min-height: 100vh; }
-.home-shell { min-height: 100vh; padding: 0 clamp(20px, 4vw, 60px); display: flex; flex-direction: column; position: relative; isolation: isolate; overflow-x: clip; background: var(--bg-app); }
+.home-shell { --home-gutter: clamp(20px, 4vw, 60px); min-height: 100vh; padding: 0 var(--home-gutter); display: flex; flex-direction: column; position: relative; isolation: isolate; overflow-x: clip; background: var(--bg-app); }
 .home-shell::before { content: ''; position: fixed; z-index: -1; inset: -12%; pointer-events: none; background: radial-gradient(ellipse at 18% 44%, var(--brand-primary-soft), transparent 35%), radial-gradient(ellipse at 82% 68%, color-mix(in srgb, var(--brand-accent) 8%, transparent), transparent 32%); opacity: .42; transform: translate3d(0, 0, 0) scale(1); animation: ambient-drift 14s ease-in-out infinite alternate; }
 .site-header { width: min(100%, 1240px); height: 82px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); animation: enter-soft 360ms cubic-bezier(.16, 1, .3, 1) both; }
 .brand { display: inline-flex; align-items: center; gap: 11px; }
@@ -90,7 +90,7 @@
 }
 
 @media (max-width: 760px) {
-  .home-shell { padding: 0 19px; }
+  .home-shell { --home-gutter: 19px; }
   .site-header { height: 68px; }
   .brand-mark { --mark-stroke: var(--on-solid); }
 .brand-mark, .brand-mark svg { width: 33px; height: 33px; }
@@ -117,7 +117,7 @@
 }
 
 @media (max-width: 370px) {
-  .home-shell { padding: 0 15px; }
+  .home-shell { --home-gutter: 15px; }
   .login-panel { padding-right: 16px; padding-left: 16px; }
   .form-meta { align-items: flex-start; }
   .text-button { text-align: right; }
@@ -136,6 +136,14 @@
   .login-panel { padding-top: 26px; padding-bottom: 20px; }
   .login-panel__heading { margin: 22px 0 19px; }
   .login-form { gap: 13px; }
+}
+
+@media (max-width: 1023px) {
+  #root, .home-shell { min-height: 100dvh; }
+  .home-shell {
+    padding-block: var(--safe-top) var(--safe-bottom);
+    padding-inline: max(var(--home-gutter), var(--safe-left)) max(var(--home-gutter), var(--safe-right));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
