@@ -1,3 +1,4 @@
+import { useOverlayDialog } from '../../hooks/useOverlayDialog'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { getPaises, type PaisCatalogo } from '../../features/catalogos/catalogosService'
@@ -122,7 +123,7 @@ export default function ClientsModule() {
   const [eventError, setEventError] = useState('')
   const [eventRefresh, setEventRefresh] = useState(0)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
-  const nameInputRef = useRef<HTMLInputElement | null>(null)
+  const [pendingTagId, setPendingTagId] = useState<number | null>(null)
   const clientRequestRef = useRef<AbortController | null>(null)
 
   useEffect(() => () => clientRequestRef.current?.abort(), [])
@@ -205,9 +206,6 @@ export default function ClientsModule() {
     }
   }, [eventClient, eventPage, eventRefresh])
 
-  useEffect(() => {
-    if (clientDialogOpen) nameInputRef.current?.focus()
-  }, [clientDialogOpen])
 
   function search(event: FormEvent) {
     event.preventDefault()
@@ -347,13 +345,6 @@ export default function ClientsModule() {
   }
 
   async function removeTag(tag: EtiquetaClienteDto) {
-    if (
-      !window.confirm(
-        `¿Eliminar “${tag.nombre}”? Se desvinculará de ${tag.totalClientes} ${tag.totalClientes === 1 ? 'cliente' : 'clientes'}.`,
-      )
-    ) {
-      return
-    }
     setBusy(true)
     setError('')
     try {
@@ -384,6 +375,9 @@ export default function ClientsModule() {
     setEventPage(1)
   }
 
+  const clientRef = useOverlayDialog(() => { if (!busy) closeClient() })
+  const tagRef = useOverlayDialog(() => { if (!busy) setTagDialogOpen(false) })
+  const eventsRef = useOverlayDialog(closeEvents)
   const countryOptions = countries.length
     ? countries
     : [{ codigo: 'MX', nombre: 'México', codigoLada: '52', monedaDefaultCodigo: 'MXN' }]
@@ -414,6 +408,7 @@ export default function ClientsModule() {
           role="tab"
           aria-selected={tab === 'clientes'}
           onClick={() => {
+            setPendingTagId(null)
             setTab('clientes')
             setError('')
           }}
@@ -458,6 +453,8 @@ export default function ClientsModule() {
                 <span aria-hidden="true">⌕</span>
                 <input
                   type="search"
+                  inputMode="search"
+                  enterKeyHint="search"
                   placeholder="Buscar por nombre, teléfono, correo o dirección"
                   aria-label="Buscar clientes"
                   value={searchInput}
@@ -645,8 +642,23 @@ export default function ClientsModule() {
               <p className="tag-card__description">{tag.descripcion || 'Sin descripción'}</p>
               <footer className="tag-card__footer">
                 <span><strong>{tag.totalClientes}</strong> {tag.totalClientes === 1 ? 'cliente' : 'clientes'}</span>
-                {canManage && <div className="tag-card__actions"><button type="button" onClick={() => openTag(tag)}>Editar</button><button type="button" disabled={busy} onClick={() => void removeTag(tag)}>Eliminar</button></div>}
+                {canManage && (
+                  <div className="tag-card__actions">
+                    <button type="button" onClick={() => openTag(tag)}>Editar</button>
+                    <button type="button" disabled={busy} aria-expanded={pendingTagId === tag.id}
+                      onClick={() => setPendingTagId(pendingTagId === tag.id ? null : tag.id)}>
+                      {pendingTagId === tag.id ? 'Conservar' : 'Eliminar'}
+                    </button>
+                  </div>
+                )}
               </footer>
+              {canManage && pendingTagId === tag.id && (
+                <div className="clients-delete-area">
+                  <span role="status" id={`delete-tag-${tag.id}`}>¿Eliminar “{tag.nombre}”? Se desvinculará de {tag.totalClientes} {tag.totalClientes === 1 ? 'cliente' : 'clientes'}.</span>
+                  <button type="button" className="clients-delete-button" disabled={busy} aria-describedby={`delete-tag-${tag.id}`}
+                    onClick={() => { setPendingTagId(null); void removeTag(tag) }}>Sí, eliminar</button>
+                </div>
+              )}
             </article>
           ))}
           {tags.length === 0 && <div className="tags-empty"><strong>Aún no hay etiquetas</strong><p>Crea etiquetas para organizar tu cartera de clientes.</p></div>}
@@ -655,19 +667,19 @@ export default function ClientsModule() {
 
       {clientDialogOpen && (
         <div
-          className="agenda-modal-backdrop users-modal-backdrop clients-modal-backdrop"
+          data-overlay-backdrop className="agenda-modal-backdrop users-modal-backdrop clients-modal-backdrop"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeClient()
           }}
         >
-          <form
+          <form ref={clientRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="client-dialog-title"
             className={`event-dialog users-dialog user-dialog clients-dialog ${editingClient ? 'clients-dialog--edit' : 'clients-dialog--new'}`}
             onSubmit={(event) => void saveClient(event)}
           >
             <header className="users-dialog__header">
               <div>
                 <span className="section-kicker">DIRECTORIO DE CLIENTES</span>
-                <h2>
+                <h2 id="client-dialog-title">
                   {editingClient
                     ? canManage
                       ? 'Editar cliente'
@@ -718,8 +730,7 @@ export default function ClientsModule() {
                 <div className="user-form-grid clients-form-grid">
                   <label>
                     Nombre completo
-                    <input
-                      ref={nameInputRef}
+                    <input data-desktop-autofocus
                       required
                       minLength={2}
                       maxLength={150}
@@ -947,16 +958,16 @@ export default function ClientsModule() {
 
       {tagDialogOpen && (
         <div
-          className="agenda-modal-backdrop users-modal-backdrop"
+          data-overlay-backdrop className="agenda-modal-backdrop users-modal-backdrop"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setTagDialogOpen(false)
           }}
         >
-          <form className="event-dialog users-dialog tag-dialog tags-dialog" onSubmit={(event) => void saveTag(event)}>
+          <form ref={tagRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="tag-dialog-title" className="event-dialog users-dialog tag-dialog tags-dialog" onSubmit={(event) => void saveTag(event)}>
             <header className="users-dialog__header">
               <div>
                 <span className="section-kicker">ORGANIZACIÓN</span>
-                <h2>{editingTag ? 'Editar etiqueta' : 'Nueva etiqueta'}</h2>
+                <h2 id="tag-dialog-title">{editingTag ? 'Editar etiqueta' : 'Nueva etiqueta'}</h2>
                 <p>Define el nombre, descripción y color para identificar clientes.</p>
               </div>
               <button
@@ -1032,14 +1043,14 @@ export default function ClientsModule() {
 
       {eventClient && (
         <div
-          className="agenda-modal-backdrop users-modal-backdrop clients-modal-backdrop"
+          data-overlay-backdrop className="agenda-modal-backdrop users-modal-backdrop clients-modal-backdrop"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeEvents()
           }}
         >
           <section
             className="event-dialog users-dialog clients-dialog clients-dialog--events"
-            role="dialog"
+            ref={eventsRef} tabIndex={-1} role="dialog"
             aria-modal="true"
             aria-labelledby="client-events-title"
           >

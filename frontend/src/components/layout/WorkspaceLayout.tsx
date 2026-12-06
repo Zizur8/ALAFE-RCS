@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useOverlayDialog } from '../../hooks/useOverlayDialog'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useWorkspace, WORKSPACE_MODULES, type Theme } from '../../context/WorkspaceContext'
@@ -21,18 +22,31 @@ function Sidebar({ onLogout }: { onLogout: () => void }) {
     activeModule, allowedModules, setActiveModule, theme, toggleTheme,
     sidebarOpen, setSidebarOpen,
   } = useWorkspace()
+  const [mobile, setMobile] = useState(() => matchMedia('(max-width: 760px)').matches)
+  useEffect(() => {
+    const query = matchMedia('(max-width: 760px)')
+    const update = () => {
+      setMobile(query.matches)
+      if (!query.matches) setSidebarOpen(false)
+    }
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [setSidebarOpen])
+  const drawerRef = useOverlayDialog(() => setSidebarOpen(false))
+  const drawerActive = mobile && sidebarOpen
   const visibleModules = WORKSPACE_MODULES.filter((module) => allowedModules.includes(module.id))
 
   return (
     <>
-      {sidebarOpen && <button type="button" className="agenda-backdrop" aria-label="Cerrar menú" onClick={() => setSidebarOpen(false)} />}
-      <aside className={`agenda-sidebar${sidebarOpen ? ' agenda-sidebar--open' : ''}`} aria-label="Menú de módulos">
+      {drawerActive && <button aria-hidden="true" tabIndex={-1} type="button" className="agenda-backdrop" aria-label="Cerrar menú" onClick={() => setSidebarOpen(false)} />}
+      <aside ref={drawerActive ? drawerRef : undefined} inert={mobile && !sidebarOpen} tabIndex={drawerActive ? -1 : undefined}
+        role={drawerActive ? 'dialog' : undefined} aria-modal={drawerActive || undefined} aria-labelledby="workspace-menu-title" className={`agenda-sidebar${sidebarOpen ? ' agenda-sidebar--open' : ''}`}>
         <div className="agenda-sidebar__brand">
           <span className="agenda-brand-mark" aria-hidden="true"><span>A</span></span>
           <span className="agenda-brand-name">alafe<span>.</span></span>
           <button className="sidebar-close" type="button" aria-label="Cerrar menú" onClick={() => setSidebarOpen(false)}>×</button>
         </div>
-        <div className="agenda-sidebar__caption">ESPACIO DE TRABAJO</div>
+        <div id="workspace-menu-title" className="agenda-sidebar__caption">ESPACIO DE TRABAJO</div>
         <nav className="module-nav" aria-label="Módulos">
           {visibleModules.map((module) => (
             <button type="button" key={module.id} className={`module-nav__item${activeModule === module.id ? ' is-active' : ''}`} aria-current={activeModule === module.id ? 'page' : undefined} onClick={() => { setActiveModule(module.id); setSidebarOpen(false) }}>
@@ -56,15 +70,6 @@ export default function WorkspaceLayout() {
   const { activeModule, allowedModules, sidebarOpen, setSidebarOpen } = useWorkspace()
   const navigate = useNavigate()
 
-  useEffect(() => {
-    if (!sidebarOpen) return
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSidebarOpen(false)
-    }
-    window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [sidebarOpen, setSidebarOpen])
-
   const handleLogout = async () => {
     try {
       await logout()
@@ -74,7 +79,11 @@ export default function WorkspaceLayout() {
   }
 
   return (
-    <div className="agenda-shell">
+    <div className="agenda-shell" onClickCapture={event => {
+      // Safari does not focus tapped buttons. Remember the actual invoker before opening its layer.
+      const button = event.target instanceof Element ? event.target.closest('button') : null
+      if (button && button !== document.activeElement) button.focus({ preventScroll: true })
+    }}>
       <Sidebar onLogout={() => { void handleLogout() }} />
       <div className="agenda-main">
         <header className="agenda-topbar">
