@@ -15,7 +15,7 @@ function LoginRoute() {
   const { theme, toggleTheme } = useWorkspace()
   const location = useLocation()
   const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
-  if (isLoading) return <div role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>Cargando sesión…</div>
+  if (isLoading) return <div role="status" className="session-loading">Cargando sesión…</div>
   if (isAuthenticated) return <Navigate to={from || '/app'} replace />
   return <Home theme={theme} onToggleTheme={toggleTheme} />
 }
@@ -23,7 +23,7 @@ function LoginRoute() {
 function RegisterRoute() {
   const { isAuthenticated, isLoading } = useAuth()
   const { theme, toggleTheme } = useWorkspace()
-  if (isLoading) return <div role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>Cargando sesión…</div>
+  if (isLoading) return <div role="status" className="session-loading">Cargando sesión…</div>
   if (isAuthenticated) return <Navigate to="/app" replace />
   return <RegisterPage theme={theme} onToggleTheme={toggleTheme} />
 }

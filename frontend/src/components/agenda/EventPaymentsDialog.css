@@ -373,14 +373,15 @@
 @media (max-width: 760px) {
   .payments-backdrop {
     align-items: end;
-    padding: 0;
+    padding: var(--safe-top) 0 0;
   }
   .payments-dialog {
     width: 100%;
     max-width: 100%;
     height: auto;
-    max-height: 94vh;
-    max-height: 94dvh;
+    max-height: min(94vh, calc(100vh - var(--safe-top)));
+    max-height: min(94dvh, calc(100dvh - var(--safe-top)));
+    padding-inline: var(--safe-left) var(--safe-right);
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   }
   .payments-header {
@@ -507,6 +508,16 @@
   }
 }
 
+@media (min-width: 761px) and (max-width: 1023px) {
+  .payments-backdrop {
+    padding: max(18px, var(--safe-top)) max(18px, var(--safe-right)) max(18px, var(--safe-bottom)) max(18px, var(--safe-left));
+  }
+  .payments-dialog {
+    max-height: min(90dvh, calc(100dvh - max(18px, var(--safe-top)) - max(18px, var(--safe-bottom))));
+    height: min(90dvh, 900px);
+  }
+}
+
 @media (max-width: 390px) {
   .payments-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -530,3 +541,8 @@
 
 
 .payments-dates, .payments-audit-date, .payments-void-details { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1023px), (pointer: coarse) {
+  .payments-close { flex-basis: var(--tap-target-min); }
+  .payments-money-input { min-height: calc(var(--tap-target-min) + 2px); }
+}

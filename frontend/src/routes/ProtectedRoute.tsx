@@ -12,7 +12,7 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   const location = useLocation()
 
   if (isLoading) {
-    return <div role="status" aria-live="polite" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>Cargando sesión…</div>
+    return <div role="status" aria-live="polite" className="session-loading">Cargando sesión…</div>
   }
 
   if (!isAuthenticated) {

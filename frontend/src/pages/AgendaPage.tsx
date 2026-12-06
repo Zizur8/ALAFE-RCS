@@ -448,7 +448,7 @@ function AgendaWorkspace() {
                     {e.estado}
                   </span>
                   {hasPermission('eventos.editar') && e.estado !== 'Cancelado' && (
-                    <button type="button" className="event-preview__edit" onClick={() => openEdit(e.id)}>
+                    <button type="button" id={`edit-event-${e.id}`} className="event-preview__edit" onClick={() => openEdit(e.id)}>
                       <svg aria-hidden="true" viewBox="0 0 20 20">
                         <path d="m4 13.8-.8 3 3-.8L16 8.2 11.8 4 2 13.8Z" />
                         <path d="m10.8 5 4.2 4.2" />
@@ -515,7 +515,7 @@ function AgendaWorkspace() {
                   {canReadMovements && (
                     <button
                       type="button"
-                      className="event-preview__payments"
+                      id={`payments-event-${e.id}`} className="event-preview__payments"
                       onClick={() => setPaymentsEventId(e.id)}
                     >
                       <svg aria-hidden="true" viewBox="0 0 20 20">
@@ -602,6 +602,7 @@ function AgendaWorkspace() {
       <EventComposer
         open={composer.open}
         agendaId={agendaId}
+        timeZone={config?.zonaHoraria ?? selectedAgenda.timeZone}
         agendaNombreEventoDefault={selectedAgenda.defaultEventName}
         monedaCodigo={config?.monedaCodigo ?? selectedAgenda.currency}
         exigirAnticipoParaConfirmar={config?.exigirAnticipoParaConfirmar ?? false}

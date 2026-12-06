@@ -1,3 +1,5 @@
+import { useOverlayDialog } from '../../hooks/useOverlayDialog'
+import { ConfirmationDialog } from '../agenda/EventActionDialog'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { getPaises, type PaisCatalogo } from '../../features/catalogos/catalogosService'
@@ -101,6 +103,7 @@ export default function UsersModule() {
     activo: boolean
     permisoClaves: string[]
   }>({ nombre: '', descripcion: '', activo: true, permisoClaves: [] })
+  const [pendingRole, setPendingRole] = useState<RolDto | null>(null)
   const [roleDialog, setRoleDialog] = useState(false)
 
   useEffect(() => {
@@ -181,11 +184,13 @@ export default function UsersModule() {
   const groupedPermissions = useMemo(() => groupPermissions(permissions, roleDraft.permisoClaves), [permissions, roleDraft.permisoClaves])
   const readOnlyRole = Boolean(roles.find((role) => role.id === roleDraft.id)?.esSistema)
 
+  const userOpener = useRef<HTMLButtonElement | null>(null)
   const userRequest = useRef(0)
   const selectedUserRequest = useRef<number | null | undefined>(undefined)
   useEffect(() => () => { userRequest.current++ }, [])
 
-  async function openUser(item?: UsuarioDto) {
+  async function openUser(button: HTMLButtonElement, item?: UsuarioDto) {
+    userOpener.current = button
     const requestId = ++userRequest.current
     const selectedId = item?.id ?? null
     selectedUserRequest.current = selectedId
@@ -347,7 +352,7 @@ export default function UsersModule() {
   }
 
   async function removeRole(role: RolDto) {
-    if (role.esSistema || role.totalUsuarios > 0 || !window.confirm(`¿Eliminar el rol “${role.nombre}”?`)) return
+    if (role.esSistema || role.totalUsuarios > 0) return
     setBusy(true)
     setError('')
     try {
@@ -396,6 +401,9 @@ export default function UsersModule() {
     setUserDraft(blankUser)
   }
 
+  const userRef = useOverlayDialog(() => { if (!busy) closeUser() }, userOpener)
+  const passwordRef = useOverlayDialog(() => { if (!busy) setPasswordUser(null) })
+  const roleRef = useOverlayDialog(() => { if (!busy) setRoleDialog(false) })
   if (!canUsers && !canRoles) {
     return (
       <section className="module-page users-module">
@@ -413,7 +421,7 @@ export default function UsersModule() {
           <p>Administra las cuentas y los permisos del equipo.</p>
         </div>
         {tab === 'usuarios' && canUsers && (
-          <button className="module-primary-action" type="button" onClick={() => void openUser()}>
+          <button className="module-primary-action" type="button" onClick={event => void openUser(event.currentTarget)}>
             ＋ Nuevo usuario
           </button>
         )}
@@ -475,6 +483,9 @@ export default function UsersModule() {
                 <span aria-hidden="true">⌕</span>
                 <input
                   type="search"
+                  inputMode="search"
+                  enterKeyHint="search"
+                  aria-label="Buscar usuarios por nombre o correo"
                   placeholder="Buscar por nombre o correo"
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
@@ -598,7 +609,7 @@ export default function UsersModule() {
                         </td>
                         <td>
                           <div className="user-actions">
-                            <button type="button" onClick={() => void openUser(item)}>
+                            <button type="button" onClick={event => void openUser(event.currentTarget, item)}>
                               Editar
                             </button>
                             <button
@@ -658,19 +669,19 @@ export default function UsersModule() {
 
           {userDialogOpen && (
             <div
-              className="agenda-modal-backdrop users-modal-backdrop"
+              data-overlay-backdrop className="agenda-modal-backdrop users-modal-backdrop"
               onMouseDown={(event) => {
                 if (event.target === event.currentTarget) closeUser()
               }}
             >
-              <form
+              <form ref={userRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="user-dialog-title"
                 className="event-dialog users-dialog users-form user-dialog"
                 onSubmit={(event) => void saveUser(event)}
               >
                 <header className="users-dialog__header">
                   <div>
                     <span className="section-kicker">CUENTA DEL EQUIPO</span>
-                    <h2>{editingUser ? 'Editar usuario' : 'Nuevo usuario'}</h2>
+                    <h2 id="user-dialog-title">{editingUser ? 'Editar usuario' : 'Nuevo usuario'}</h2>
                     <p>
                       {editingUser
                         ? 'Actualiza los datos y accesos de esta cuenta.'
@@ -721,6 +732,7 @@ export default function UsersModule() {
                             required
                             minLength={8}
                             type={showUserPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
                             value={userDraft.password}
                             onChange={(event) =>
                               setUserDraft({ ...userDraft, password: event.target.value })
@@ -755,6 +767,7 @@ export default function UsersModule() {
                       Teléfono
                       <input
                         required
+                        type="tel"
                         value={userDraft.telefono}
                         onChange={(event) =>
                           setUserDraft({ ...userDraft, telefono: event.target.value })
@@ -872,15 +885,15 @@ export default function UsersModule() {
           )}
 
           {passwordUser && (
-            <div className="agenda-modal-backdrop users-modal-backdrop">
-              <form
+            <div data-overlay-backdrop className="agenda-modal-backdrop users-modal-backdrop">
+              <form ref={passwordRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="password-dialog-title"
                 className="event-dialog users-dialog users-form password-dialog"
                 onSubmit={(event) => void savePassword(event)}
               >
                 <header className="users-dialog__header">
                   <div>
                     <span className="section-kicker">SEGURIDAD</span>
-                    <h2>Cambiar contraseña</h2>
+                    <h2 id="password-dialog-title">Cambiar contraseña</h2>
                     <p>Actualiza la clave de acceso de {passwordUser.nombreCompleto}.</p>
                   </div>
                   <button
@@ -899,6 +912,8 @@ export default function UsersModule() {
                       required
                       minLength={8}
                       type="password"
+                      autoComplete="new-password"
+                      enterKeyHint="next"
                       value={newPassword}
                       onChange={(event) => setNewPassword(event.target.value)}
                     />
@@ -908,6 +923,8 @@ export default function UsersModule() {
                     <input
                       required
                       type="password"
+                      autoComplete="new-password"
+                      enterKeyHint="done"
                       value={confirmPassword}
                       onChange={(event) => setConfirmPassword(event.target.value)}
                     />
@@ -953,7 +970,7 @@ export default function UsersModule() {
                 </div>
                 <div className="rbac-role-actions">
                   <button type="button" onClick={() => openRole(role)}>{role.esSistema ? 'Ver permisos' : 'Editar'}</button>
-                  {!role.esSistema && <button type="button" disabled={busy || role.totalUsuarios > 0} title={role.totalUsuarios > 0 ? `No se puede eliminar: asignado a ${role.totalUsuarios} ${role.totalUsuarios === 1 ? 'usuario' : 'usuarios'}` : 'Eliminar rol'} onClick={() => void removeRole(role)}>Eliminar</button>}
+                  {!role.esSistema && <button type="button" disabled={busy || role.totalUsuarios > 0} title={role.totalUsuarios > 0 ? `No se puede eliminar: asignado a ${role.totalUsuarios} ${role.totalUsuarios === 1 ? 'usuario' : 'usuarios'}` : 'Eliminar rol'} onClick={() => setPendingRole(role)}>Eliminar</button>}
                 </div>
               </article>
             )
@@ -963,19 +980,19 @@ export default function UsersModule() {
 
       {roleDialog && (
         <div
-          className="agenda-modal-backdrop users-modal-backdrop"
+          data-overlay-backdrop className="agenda-modal-backdrop users-modal-backdrop"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setRoleDialog(false)
           }}
         >
-          <form
+          <form ref={roleRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="role-dialog-title"
             className="event-dialog users-dialog users-form role-dialog"
             onSubmit={(event) => void saveRole(event)}
           >
             <header className="users-dialog__header">
               <div>
                 <span className="section-kicker">ACCESO Y PERMISOS</span>
-                <h2>{readOnlyRole ? 'Permisos del rol' : roleDraft.id ? 'Editar rol' : 'Crear rol'}</h2>
+                <h2 id="role-dialog-title">{readOnlyRole ? 'Permisos del rol' : roleDraft.id ? 'Editar rol' : 'Crear rol'}</h2>
                 <p>Define el alcance de acceso para este grupo.</p>
               </div>
               <button
@@ -1074,6 +1091,12 @@ export default function UsersModule() {
             </footer>
           </form>
         </div>
+      )}
+      {pendingRole && (
+        <ConfirmationDialog title="Eliminar rol" message={`¿Eliminar el rol “${pendingRole.nombre}”?`} confirmLabel="Eliminar rol"
+          onClose={() => setPendingRole(null)}
+          onConfirm={() => { setPendingRole(null); void removeRole(pendingRole) }}
+        />
       )}
     </section>
   )

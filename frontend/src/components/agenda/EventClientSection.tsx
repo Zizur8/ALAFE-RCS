@@ -71,6 +71,7 @@ export default function EventClientSection({
     return () => { clearTimeout(timer); controller.abort(); sequenceRef.current++ }
   }, [query, canConsultClients, searchIdentity])
   const [clientSearchOpen, setClientSearchOpen] = useState(false)
+  const [dropdownHeight, setDropdownHeight] = useState<number>()
   const [clientDropdownUp, setClientDropdownUp] = useState(false)
   const [activeClientIndex, setActiveClientIndex] = useState(0)
   const [newClientOpen, setNewClientOpen] = useState(false)
@@ -119,9 +120,14 @@ export default function EventClientSection({
       const rect = box.getBoundingClientRect()
       const container = box.closest('.composer-sections')
       const bounds = container ? container.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
-      const spaceBelow = bounds.bottom - rect.bottom
-      const spaceAbove = rect.top - bounds.top
-      setClientDropdownUp(spaceBelow < 210 && spaceAbove > spaceBelow)
+      const viewport = window.visualViewport
+      const top = viewport?.offsetTop ?? 0
+      const bottom = top + (viewport?.height ?? window.innerHeight)
+      const spaceBelow = Math.min(bounds.bottom, bottom) - rect.bottom
+      const spaceAbove = rect.top - Math.max(bounds.top, top)
+      const above = spaceBelow < 210 && spaceAbove > spaceBelow
+      setClientDropdownUp(above)
+      setDropdownHeight(Math.max(0, (above ? spaceAbove : spaceBelow) - 8))
     }
     const handlePointerDown = (event: PointerEvent) => {
       if (!clientComboboxRef.current?.contains(event.target as Node)) setClientSearchOpen(false)
@@ -130,10 +136,14 @@ export default function EventClientSection({
     const scrollContainer = clientComboboxRef.current?.closest('.composer-sections')
     document.addEventListener('pointerdown', handlePointerDown)
     window.addEventListener('resize', updateDropdownPlacement)
+    window.visualViewport?.addEventListener('resize', updateDropdownPlacement)
+    window.visualViewport?.addEventListener('scroll', updateDropdownPlacement)
     scrollContainer?.addEventListener('scroll', updateDropdownPlacement, { passive: true })
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown)
       window.removeEventListener('resize', updateDropdownPlacement)
+      window.visualViewport?.removeEventListener('resize', updateDropdownPlacement)
+      window.visualViewport?.removeEventListener('scroll', updateDropdownPlacement)
       scrollContainer?.removeEventListener('scroll', updateDropdownPlacement)
     }
   }, [clientSearchOpen])
@@ -320,6 +330,8 @@ export default function EventClientSection({
                   id="client-search-input"
                   ref={clientSearchInputRef}
                   role="combobox"
+                  inputMode="search"
+                  enterKeyHint="search"
                   aria-expanded={clientSearchOpen}
                   aria-controls="client-options"
                   aria-autocomplete="list"
@@ -372,6 +384,7 @@ export default function EventClientSection({
               <div
                 id="client-options"
                 ref={clientOptionsRef}
+                style={{ maxHeight: dropdownHeight }}
                 className={`client-options${clientDropdownUp ? ' client-options--up' : ''}`}
                 role="listbox"
                 aria-label="Clientes"
@@ -446,6 +459,8 @@ export default function EventClientSection({
             Nombre completo
             <input
               ref={newClientNameRef}
+              autoComplete="off"
+              enterKeyHint="next"
               required
               minLength={2}
               maxLength={150}
@@ -457,6 +472,9 @@ export default function EventClientSection({
             Teléfono
             <input
               ref={newClientPhoneRef}
+              type="tel"
+              autoComplete="off"
+              enterKeyHint="next"
               required
               minLength={4}
               maxLength={30}
@@ -470,6 +488,8 @@ export default function EventClientSection({
               Correo
               <input
                 type="email"
+                autoComplete="off"
+                enterKeyHint="next"
                 maxLength={180}
                 value={newClient.correo ?? ''}
                 onChange={(e) => setNewClient((c) => ({ ...c, correo: e.target.value }))}
@@ -479,6 +499,8 @@ export default function EventClientSection({
               Dirección
               <input
                 maxLength={250}
+                autoComplete="off"
+                enterKeyHint="next"
                 value={newClient.direccion ?? ''}
                 onChange={(e) => setNewClient((c) => ({ ...c, direccion: e.target.value }))}
               />
@@ -487,6 +509,7 @@ export default function EventClientSection({
               Notas
               <textarea
                 rows={2}
+                autoComplete="off"
                 maxLength={500}
                 value={newClient.notas ?? ''}
                 onChange={(e) => setNewClient((c) => ({ ...c, notas: e.target.value }))}
