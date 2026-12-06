@@ -1,3 +1,4 @@
+import { useOverlayDialog } from '../../hooks/useOverlayDialog'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import {
@@ -10,6 +11,28 @@ import {
 import type { EventoDetalle } from '../../features/eventos/types'
 import { getEventoErrorMessage } from '../../features/eventos/useEventosAgenda'
 import type { EventAction } from './types'
+
+export function ConfirmationDialog({ title, message, confirmLabel, onConfirm, onClose }: {
+  title: string
+  message: string
+  confirmLabel: string
+  onConfirm: () => void
+  onClose: () => void
+}) {
+  const ref = useOverlayDialog(onClose)
+  return (
+    <div data-overlay-backdrop className="agenda-modal-backdrop confirmation-backdrop">
+      <section ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="confirmation-title" className="event-dialog">
+        <h2 id="confirmation-title">{title}</h2>
+        <p>{message}</p>
+        <div className="event-dialog__actions">
+          <button type="button" className="cancel-button" onClick={onClose}>Volver</button>
+          <button type="button" className="new-event-button" onClick={onConfirm}>{confirmLabel}</button>
+        </div>
+      </section>
+    </div>
+  )
+}
 
 export default function EventActionDialog({
   action,
@@ -29,6 +52,7 @@ export default function EventActionDialog({
   const [destination, setDestination] = useState<'Pendiente' | 'Confirmado'>('Pendiente')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const ref = useOverlayDialog(() => { if (!busy) onClose() })
   const canEdit = hasPermission('eventos.editar')
   const canDelete = hasPermission('eventos.eliminar')
 
@@ -102,10 +126,10 @@ export default function EventActionDialog({
   const allowed = currentAction === 'delete' ? canDelete : canEdit
 
   return (
-    <div className="agenda-modal-backdrop">
+    <div data-overlay-backdrop className="agenda-modal-backdrop event-action-backdrop">
       <section
         className="event-dialog event-action-dialog"
-        role="dialog"
+        ref={ref} tabIndex={-1} role="dialog"
         aria-modal="true"
         aria-labelledby="event-action-title"
       >
@@ -114,7 +138,7 @@ export default function EventActionDialog({
             <span className="section-kicker">{event?.titulo ?? 'Evento'}</span>
             <h2 id="event-action-title">{title}</h2>
           </div>
-          <button type="button" className="dialog-close" aria-label="Cerrar" onClick={onClose}>
+          <button type="button" className="dialog-close" aria-label="Cerrar" disabled={busy} onClick={onClose}>
             ×
           </button>
         </div>
@@ -132,16 +156,15 @@ export default function EventActionDialog({
           </label>
         )}
         {event && currentAction === 'reactivate' && (
-          <label className="event-action-field">
-            Estado destino
-            <select
-              value={destination}
-              onChange={(e) => setDestination(e.target.value as typeof destination)}
-            >
-              <option value="Pendiente">Pendiente</option>
-              <option value="Confirmado">Confirmado</option>
-            </select>
-          </label>
+          <fieldset className="event-action-states">
+            <legend>Estado destino</legend>
+            {(['Pendiente', 'Confirmado'] as const).map(state => (
+              <label key={state}>
+                <input type="radio" name="event-destination" checked={destination === state} onChange={() => setDestination(state)} />
+                {state}
+              </label>
+            ))}
+          </fieldset>
         )}
         {currentAction === 'delete' && (
           <p>¿Eliminar este evento? La acción no se puede deshacer.</p>
@@ -154,7 +177,7 @@ export default function EventActionDialog({
         )}
 
         <div className="event-dialog__actions">
-          <button type="button" className="cancel-button" onClick={onClose}>
+          <button type="button" className="cancel-button" disabled={busy} onClick={onClose}>
             Cerrar
           </button>
           {allowed && (

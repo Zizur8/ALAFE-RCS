@@ -169,8 +169,7 @@
 .composer-feedback__dismiss:hover { background: color-mix(in srgb, var(--status-danger-text) 10%, transparent); }
 .composer-feedback__dismiss svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .event-composer__form > .composer-feedback p { margin: 0; }
-.event-composer__form > .composer-feedback label { display: flex; align-items: center; gap: 9px; }
-.event-composer__form > .composer-feedback select { min-height: 32px; }
+.event-composer__form > .composer-feedback .repeated-hour { display: grid; gap: 4px; }
 .event-composer__footer { position: sticky; bottom: 0; z-index: 1; flex: 0 0 auto; min-height: 58px; padding: 9px 25px; display: flex; align-items: center; justify-content: flex-end; gap: 12px; border-top: 1px solid var(--border); background: var(--bg-surface); box-shadow: var(--shadow-md); }
 .event-composer__footer > span { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .event-composer__footer > div { margin-left: auto; display: flex; gap: 10px; }
@@ -305,3 +304,6 @@
   .composer-field:has(> .hours-stepper) { grid-column: 1 / -1; }
   .hours-stepper input { flex: 1 1 0; }
 }
+
+.composer-sections { scroll-padding-block: 12px; }
+.client-options { overflow-y: auto; overscroll-behavior: contain; }

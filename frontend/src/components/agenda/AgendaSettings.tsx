@@ -1,3 +1,4 @@
+import { useOverlayDialog } from '../../hooks/useOverlayDialog'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import {
@@ -225,22 +226,8 @@ export default function AgendaSettings() {
     setEditingAgendaId(null)
   }
 
-  useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !agendaSaving) closeAgenda()
-    }
-    if (editingAgendaId !== null) window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [editingAgendaId, agendaSaving])
-
-  useEffect(() => {
-    if (!createOpen) return
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !createSaving) setCreateOpen(false)
-    }
-    window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [createOpen, createSaving])
+  const editRef = useOverlayDialog(() => { if (!agendaSaving) closeAgenda() })
+  const createRef = useOverlayDialog(() => { if (!createSaving) setCreateOpen(false) })
 
   useEffect(() => {
     if (!createOpen) return
@@ -680,17 +667,17 @@ export default function AgendaSettings() {
       </div>
 
       {createOpen && (
-        <div className="agenda-modal-backdrop" onMouseDown={(event) => {
+        <div data-overlay-backdrop className="agenda-modal-backdrop" onMouseDown={(event) => {
           if (!createSaving && event.target === event.currentTarget) setCreateOpen(false)
         }}>
-          <section className="event-dialog settings-agenda-dialog settings-create-dialog" role="dialog" aria-modal="true" aria-labelledby="create-agenda-title" aria-busy={createSaving}>
+          <section ref={createRef} tabIndex={-1} className="event-dialog settings-agenda-dialog settings-create-dialog" role="dialog" aria-modal="true" aria-labelledby="create-agenda-title" aria-busy={createSaving}>
             <header className="settings-agenda-dialog__header">
               <div><span className="section-kicker">NEGOCIOS</span><h2 id="create-agenda-title">Nueva agenda</h2><p>Define los datos iniciales de esta agenda.</p></div>
               <button type="button" className="dialog-close" aria-label="Cerrar" disabled={createSaving} onClick={() => setCreateOpen(false)}>×</button>
             </header>
             <div className="settings-agenda-dialog__body">
               <div className="settings-form-grid settings-create-form">
-                <label>Nombre de la agenda<input required autoFocus maxLength={150} value={createDraft.nombre} onChange={(event) => setCreateDraft({ ...createDraft, nombre: event.target.value })} /></label>
+                <label>Nombre de la agenda<input data-desktop-autofocus required maxLength={150} value={createDraft.nombre} onChange={(event) => setCreateDraft({ ...createDraft, nombre: event.target.value })} /></label>
                 <label>Nombre predeterminado del evento<input required maxLength={150} value={createDraft.nombreEventoDefault} onChange={(event) => setCreateDraft({ ...createDraft, nombreEventoDefault: event.target.value })} /></label>
                 <label>Moneda<select required value={createDraft.monedaCodigo} onChange={(event) => setCreateDraft({ ...createDraft, monedaCodigo: event.target.value })}><option value="" disabled>Selecciona una moneda</option>{filterMonedasByUse(currencies, 'agenda', createDraft.monedaCodigo).map((currency) => <option key={currency.codigo} value={currency.codigo}>{currency.nombre} ({currency.codigo})</option>)}</select></label>
                 <label>Zona horaria<select required value={createDraft.zonaHoraria} onChange={(event) => setCreateDraft({ ...createDraft, zonaHoraria: event.target.value })}>{Array.from(new Set([createDraft.zonaHoraria, ...COMMON_TIME_ZONES].filter(Boolean))).map((zone) => <option key={zone} value={zone}>{zone}</option>)}</select></label>
@@ -712,13 +699,13 @@ export default function AgendaSettings() {
 
       {editingAgendaId !== null && (
         <div
-          className="agenda-modal-backdrop"
+          data-overlay-backdrop className="agenda-modal-backdrop"
           onMouseDown={(event) => {
             if (!agendaSaving && event.target === event.currentTarget) closeAgenda()
           }}
         >
           <section
-            className="event-dialog settings-agenda-dialog"
+            ref={editRef} tabIndex={-1} className="event-dialog settings-agenda-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby="agenda-settings-title"

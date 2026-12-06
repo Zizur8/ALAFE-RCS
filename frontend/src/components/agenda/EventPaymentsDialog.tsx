@@ -1,3 +1,5 @@
+import { RepeatedHourSelect } from './EventScheduleSection'
+import { useOverlayDialog } from '../../hooks/useOverlayDialog'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { buildLocalDateTime, extractLocalDate, formatCurrency, formatLocalClock, formatLocalDate } from '../../features/eventos/dateUtils'
 import { anularMovimiento, createMovimiento, getEventoMovimientos } from '../../features/movimientos/movimientosService'
@@ -164,6 +166,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (!summary || mutationRef.current || (operation === 'Pago' ? !canPay : !canRefund)) return
+    if (error?.code === 'HORA_LOCAL_AMBIGUA' && !ambiguity) return
     setError(null)
     if (!Number.isFinite(amountNumber) || amountNumber <= 0) {
       setError({ message: !Number.isFinite(amountNumber) && amount.trim() ? decimalInputError(2) : 'Escribe un monto mayor que cero.' })
@@ -241,11 +244,13 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
     } finally { mutationRef.current = false; if (isCurrent()) setAnnulSaving(false) }
   }
 
+  const close = () => { if (!mutationRef.current) props.onClose() }
+  const dialogRef = useOverlayDialog(close)
   if (!props.open) return null
 
-  const close = () => { if (!mutationRef.current) props.onClose() }
-  return <div className="payments-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) close() }} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); close() } }}>
-    <section className="payments-dialog" role="dialog" aria-modal="true" aria-labelledby="payments-title">
+
+  return <div data-overlay-backdrop className="payments-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
+    <section className="payments-dialog" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="payments-title">
       <header className="payments-header">
         <div className="payments-header__title">
           <span className="payments-kicker">MOVIMIENTOS DEL EVENTO</span>
@@ -275,14 +280,7 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
             </div>
             {props.canRecord && !canPay && <p className="payments-hint" role="status">{summary.estado === 'Cancelado' ? 'Registrar pago está deshabilitado: el evento está cancelado.' : 'Registrar pago está deshabilitado: no hay saldo pendiente.'}</p>}
             {props.canRefund && !canRefund && <p className="payments-hint" role="status">Devolución está deshabilitada: no hay pagos disponibles para devolver.</p>}
-            {error && <div className="payments-feedback" role="alert"><p>{error.message}</p>{error.code === 'HORA_LOCAL_AMBIGUA' && <label className="payments-field payments-ambiguity">La hora ocurrió dos veces
-              <span className="payments-select-wrap">
-                <select value={ambiguity} onChange={event => setAmbiguity(event.target.value as 'Antes' | 'Despues' | '')}>
-                  <option value="">Elige la ocurrencia</option><option value="Antes">Antes</option><option value="Despues">Después</option>
-                </select>
-                <svg className="payments-select-wrap__chevron" aria-hidden="true" viewBox="0 0 16 16"><path d="M4.2 6.2 8 10l3.8-3.8" /></svg>
-              </span>
-            </label>}{error.code === 'CONCURRENCY_CONFLICT' && <button type="button" className="payments-text-button" onClick={() => void getEventoMovimientos(props.eventoId).then(updated => { setSummary(updated); setError(null) }).catch(reason => setError(getMovimientoErrorMessage(reason)))}>Actualizar información</button>}</div>}
+            {error && <div className="payments-feedback" role="alert"><p>{error.message}</p>{error.code === 'HORA_LOCAL_AMBIGUA' && <RepeatedHourSelect zone={summary.zonaHorariaIana} meta={error.meta} value={ambiguity} onChange={setAmbiguity} />}{error.code === 'CONCURRENCY_CONFLICT' && <button type="button" className="payments-text-button" onClick={() => void getEventoMovimientos(props.eventoId).then(updated => { setSummary(updated); setError(null) }).catch(reason => setError(getMovimientoErrorMessage(reason)))}>Actualizar información</button>}</div>}
 
             <form onSubmit={submit}>
               {operation === 'Pago' && <button type="button" className="payments-settle-button" disabled={!canPay} onClick={() => {
@@ -325,13 +323,13 @@ export default function EventPaymentsDialog(props: EventPaymentsDialogProps) {
               </label>}
 
               <fieldset className="payments-date-group"><legend>Fecha y hora del pago</legend><div className="payments-field-row">
-                <label className="payments-field">Fecha<input type="date" max={zonedNow(summary.zonaHorariaIana).date} value={paymentDate} onChange={event => { setPaymentDate(event.target.value); setAmbiguity('') }} /></label>
-                <label className="payments-field">Hora<input type="time" value={paymentTime} onChange={event => { setPaymentTime(event.target.value); setAmbiguity('') }} /></label>
+                <label className="payments-field">Fecha<input type="date" max={zonedNow(summary.zonaHorariaIana).date} value={paymentDate} onChange={event => { setPaymentDate(event.target.value); setAmbiguity(''); if (error?.code === 'HORA_LOCAL_AMBIGUA') setError(null) }} /></label>
+                <label className="payments-field">Hora<input type="time" value={paymentTime} onChange={event => { setPaymentTime(event.target.value); setAmbiguity(''); if (error?.code === 'HORA_LOCAL_AMBIGUA') setError(null) }} /></label>
               </div></fieldset>
 
               <label className="payments-field">Referencia <span className="payments-optional">opcional</span><input enterKeyHint="next" maxLength={100} value={reference} onChange={event => setReference(event.target.value)} placeholder={method === 'Transferencia' ? 'Folio SPEI / últimos 4 dígitos' : 'Número de recibo o referencia'} /></label>
               <label className="payments-field">Notas <span className="payments-optional">opcional</span><textarea rows={2} maxLength={300} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Detalle adicional…" /></label>
-              <button type="submit" className={`payments-submit ${operation === 'Devolucion' ? 'payments-submit--refund' : ''}`} disabled={saving || annulSaving || (operation === 'Pago' ? !canPay : !canRefund)}>
+              <button type="submit" className={`payments-submit ${operation === 'Devolucion' ? 'payments-submit--refund' : ''}`} disabled={saving || annulSaving || (error?.code === 'HORA_LOCAL_AMBIGUA' && !ambiguity) || (operation === 'Pago' ? !canPay : !canRefund)}>
                 {saving ? 'Guardando…' : operation === 'Pago' ? 'Registrar pago' : 'Registrar devolución'}
               </button>
             </form>

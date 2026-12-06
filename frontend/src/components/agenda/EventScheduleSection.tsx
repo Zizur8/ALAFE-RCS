@@ -1,6 +1,28 @@
 import { buildLocalDateTime, extractLocalDate, formatLocalClock, formatLocalDate } from '../../features/eventos/dateUtils'
 import { useWorkspace } from '../../context/WorkspaceContext'
 
+export function RepeatedHourSelect({ zone, meta, value, onChange }: {
+  zone: string
+  meta: unknown
+  value: string
+  onChange: (value: 'Antes' | 'Despues' | '') => void
+}) {
+  const offsets = meta && typeof meta === 'object' && 'offsets' in meta && Array.isArray(meta.offsets) ? meta.offsets : []
+  return (
+    <label className="repeated-hour">
+      Hora repetida en {zone}
+      <select value={value} onChange={event => onChange(event.target.value as 'Antes' | 'Despues' | '')}>
+        <option value="">Elige la ocurrencia</option>
+        {(['Antes', 'Despues'] as const).map((choice, index) => {
+          const offset = typeof offsets[index] === 'string' ? offsets[index].replace(/:00$/, '') : ''
+          const utc = offset ? ` · UTC${offset.startsWith('-') || offset.startsWith('+') ? '' : '+'}${offset}` : ''
+          return <option key={choice} value={choice}>{index === 0 ? 'Primera ocurrencia' : 'Segunda ocurrencia'}{utc}</option>
+        })}
+      </select>
+    </label>
+  )
+}
+
 export interface EventComposerFormState {
   titulo: string
   fechaInicio: string

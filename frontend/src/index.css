@@ -89,3 +89,23 @@ a { color: inherit; text-decoration: none; }
   a[href] { touch-action: manipulation; }
   a[href]:active { opacity: .76; }
 }
+
+/* The native keyboard can shorten the visual viewport independently of dvh. */
+[data-keyboard-visible] {
+  grid-template-rows: minmax(0, 1fr);
+}
+[data-keyboard-visible] > [role="dialog"] {
+  max-height: 100% !important;
+}
+.repeated-hour { display: grid; gap: 4px; }
+.repeated-hour select { min-height: 44px; max-width: 100%; font: inherit; }
+
+/* In landscape the header, validation message and footer can fill the visible height. */
+[data-short-viewport] > [role="dialog"] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+[data-short-viewport] > [role="dialog"] > *,
+[data-short-viewport] .composer-sections { flex-shrink: 0; }
+[data-short-viewport] .event-composer__form { flex: none; overflow: visible; }
+[data-short-viewport] .event-composer__footer { position: static; }

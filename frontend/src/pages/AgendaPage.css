@@ -1476,11 +1476,7 @@
 }
 
 @media (max-width: 1023px), (pointer: coarse) {
-  .month-grid {
-    grid-template-columns: repeat(7, minmax(calc(var(--tap-target-min) + 1px), 1fr));
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-  }
+  .month-grid .calendar-day { min-width: 0 !important; }
 
   .month-grid__cell { padding-inline: 0; }
   .calendar-day__event { white-space: normal; }
@@ -1501,4 +1497,24 @@
   .agenda-toggle--compact { grid-column: 1 / -1; flex-wrap: wrap; align-content: center; }
   .agenda-toggle--compact input { top: 0; transform: none; height: var(--tap-target-min); }
   .settings-hours-row__time { padding-inline: 2px; }
+}
+
+.event-action-states { margin: 0; padding: 0; border: 0; }
+.event-action-states label { display: inline-flex; align-items: center; min-height: 44px; gap: 6px; margin-inline-end: 12px; }
+.confirmation-backdrop { z-index: 60; place-items: center; padding: 16px; }
+.confirmation-backdrop .event-dialog { width: min(100%, 440px); height: auto; border-radius: var(--radius-lg); }
+
+@media (max-width: 760px) {
+  .agenda-modal-backdrop.event-action-backdrop { place-items: end stretch; padding: var(--safe-top) 0 0; }
+  .event-action-backdrop .event-action-dialog {
+    align-self: end;
+    width: 100%;
+    margin: 0;
+    max-height: 94vh;
+    max-height: min(94dvh, calc(100dvh - var(--safe-top)));
+    padding: 20px max(17px, var(--safe-right)) max(20px, var(--safe-bottom)) max(17px, var(--safe-left));
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }

@@ -71,6 +71,7 @@ export default function EventClientSection({
     return () => { clearTimeout(timer); controller.abort(); sequenceRef.current++ }
   }, [query, canConsultClients, searchIdentity])
   const [clientSearchOpen, setClientSearchOpen] = useState(false)
+  const [dropdownHeight, setDropdownHeight] = useState<number>()
   const [clientDropdownUp, setClientDropdownUp] = useState(false)
   const [activeClientIndex, setActiveClientIndex] = useState(0)
   const [newClientOpen, setNewClientOpen] = useState(false)
@@ -119,9 +120,14 @@ export default function EventClientSection({
       const rect = box.getBoundingClientRect()
       const container = box.closest('.composer-sections')
       const bounds = container ? container.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
-      const spaceBelow = bounds.bottom - rect.bottom
-      const spaceAbove = rect.top - bounds.top
-      setClientDropdownUp(spaceBelow < 210 && spaceAbove > spaceBelow)
+      const viewport = window.visualViewport
+      const top = viewport?.offsetTop ?? 0
+      const bottom = top + (viewport?.height ?? window.innerHeight)
+      const spaceBelow = Math.min(bounds.bottom, bottom) - rect.bottom
+      const spaceAbove = rect.top - Math.max(bounds.top, top)
+      const above = spaceBelow < 210 && spaceAbove > spaceBelow
+      setClientDropdownUp(above)
+      setDropdownHeight(Math.max(0, (above ? spaceAbove : spaceBelow) - 8))
     }
     const handlePointerDown = (event: PointerEvent) => {
       if (!clientComboboxRef.current?.contains(event.target as Node)) setClientSearchOpen(false)
@@ -130,10 +136,14 @@ export default function EventClientSection({
     const scrollContainer = clientComboboxRef.current?.closest('.composer-sections')
     document.addEventListener('pointerdown', handlePointerDown)
     window.addEventListener('resize', updateDropdownPlacement)
+    window.visualViewport?.addEventListener('resize', updateDropdownPlacement)
+    window.visualViewport?.addEventListener('scroll', updateDropdownPlacement)
     scrollContainer?.addEventListener('scroll', updateDropdownPlacement, { passive: true })
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown)
       window.removeEventListener('resize', updateDropdownPlacement)
+      window.visualViewport?.removeEventListener('resize', updateDropdownPlacement)
+      window.visualViewport?.removeEventListener('scroll', updateDropdownPlacement)
       scrollContainer?.removeEventListener('scroll', updateDropdownPlacement)
     }
   }, [clientSearchOpen])
@@ -374,6 +384,7 @@ export default function EventClientSection({
               <div
                 id="client-options"
                 ref={clientOptionsRef}
+                style={{ maxHeight: dropdownHeight }}
                 className={`client-options${clientDropdownUp ? ' client-options--up' : ''}`}
                 role="listbox"
                 aria-label="Clientes"

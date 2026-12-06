@@ -1,3 +1,5 @@
+import { ConfirmationDialog } from './EventActionDialog'
+import { useOverlayDialog } from '../../hooks/useOverlayDialog'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useWorkspace } from '../../context/WorkspaceContext'
@@ -22,10 +24,11 @@ import { getEventoErrorMessage } from '../../features/eventos/useEventosAgenda'
 import { calculateEquivalent, decimalInputError, isUsdMxnPair, parseDecimalInput } from '../../features/eventos/currencyUtils'
 import EventClientSection from './EventClientSection'
 import EventFinanceAside from './EventFinanceAside'
-import EventScheduleSection, { type EventComposerFormState } from './EventScheduleSection'
+import EventScheduleSection, { RepeatedHourSelect, type EventComposerFormState } from './EventScheduleSection'
 import './EventComposer.css'
 
 export interface EventComposerProps {
+  timeZone: string
   open: boolean
   agendaId: number
   agendaNombreEventoDefault: string
@@ -96,7 +99,11 @@ export default function EventComposer(props: EventComposerProps) {
     message: string
     meta?: EventoProblemDetails['meta']
   } | null>(null)
+  const [confirmPayments, setConfirmPayments] = useState(false)
   const [ambiguity, setAmbiguity] = useState<DesambiguacionDst | ''>('')
+  const [advanceAmbiguity, setAdvanceAmbiguity] = useState<DesambiguacionDst | ''>('')
+  const ambiguousAdvance = !!error?.meta && 'campo' in error.meta && error.meta.campo === 'anticipoFechaPagoLocal'
+  const needsOccurrence = error?.code === 'HORA_LOCAL_AMBIGUA' && !(ambiguousAdvance ? advanceAmbiguity : ambiguity)
   const [currencies, setCurrencies] = useState<MonedaCatalogo[]>([])
   const [selectedClient, setSelectedClient] = useState<ClienteOptionDto | null>(null)
   const [invalidFields, setInvalidFields] = useState<string[]>([])
@@ -137,6 +144,9 @@ export default function EventComposer(props: EventComposerProps) {
     let live = true
     const load = async () => {
       setLoading(true)
+      setConfirmPayments(false)
+      setAdvanceAmbiguity('')
+      setAmbiguity('')
       setError(null)
       setBlocked(false)
       setDetail(null)
@@ -200,6 +210,10 @@ export default function EventComposer(props: EventComposerProps) {
     waitingForNewEventDefaults, canConsultClients])
 
   const update = (key: keyof EventComposerFormState, value: string | boolean) => {
+    if (['fechaInicio', 'horaInicio', 'fechaFin', 'horaFin', 'decoracion', 'decoracionFecha', 'decoracionHora'].includes(key)) {
+      setAmbiguity('')
+      if (error?.code === 'HORA_LOCAL_AMBIGUA' && !ambiguousAdvance) setError(null)
+    }
     if (isEdit) setEditHasUnsavedChanges(true)
     setForm((current) => {
       if (key !== 'anticipoMoneda' || typeof value !== 'string')
@@ -264,6 +278,7 @@ export default function EventComposer(props: EventComposerProps) {
   const save = async (ev: FormEvent) => {
     ev.preventDefault()
     if (mutationRef.current) return
+    if (needsOccurrence) return
     setError(null)
     setInvalidFields([])
     const reject = (message: string, field?: string, code?: string) => {
@@ -376,6 +391,7 @@ export default function EventComposer(props: EventComposerProps) {
           : null,
       anticipoMetodoPago: !isEdit && advance > 0 ? advanceMethod : null,
       anticipoReferencia: !isEdit && advance > 0 ? advanceReference.trim() || null : null,
+      anticipoFechaPagoAmbiguityPreference: advanceAmbiguity || null,
       anticipoFechaPagoLocal:
         !isEdit && advance > 0 && advanceDateModified ? `${advancePaymentDate}:00` : null,
       estado: resultingState,
@@ -427,7 +443,10 @@ export default function EventComposer(props: EventComposerProps) {
       }
       const invalidField = fieldByCode[parsed.code ?? ''] ?? dstFieldMap[dstField ?? '']
       setInvalidFields(invalidField ? [invalidField] : [])
-      if (parsed.code === 'HORA_LOCAL_AMBIGUA') setAmbiguity('Antes')
+      if (parsed.code === 'HORA_LOCAL_AMBIGUA') {
+        if (dstField === 'anticipoFechaPagoLocal') setAdvanceAmbiguity('')
+        else setAmbiguity('')
+      }
     } finally {
       mutationRef.current = false
       if (isCurrent()) setSaving(false)
@@ -457,15 +476,17 @@ export default function EventComposer(props: EventComposerProps) {
     }
   }
 
+  const close = () => { if (!mutationRef.current) props.onClose() }
+  const dialogRef = useOverlayDialog(close)
   if (!props.open) return null
   const conflict = error?.meta && 'eventoId' in error.meta ? (error.meta as EventoTraslapeMeta) : null
   const moneyOptions = filterMonedasByUse(currencies, 'movimiento', form.anticipoMoneda)
   const currencySymbol = currencies.find((m) => m.codigo === effectiveCurrency)?.simbolo || '$'
-  const close = () => { if (!mutationRef.current) props.onClose() }
 
-  return (
-    <div className="agenda-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close() }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); close() } }}>
-      <section className="event-composer" role="dialog" aria-modal="true" aria-labelledby="composer-title">
+
+  const composer = (
+    <div data-overlay-backdrop className="agenda-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>
+      <section className="event-composer" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="composer-title">
         <header className="event-composer__header">
           <div>
             <span className="section-kicker">{isEdit ? 'EVENTO' : 'NUEVA RESERVA'}</span>
@@ -575,12 +596,8 @@ export default function EventComposer(props: EventComposerProps) {
                 onSetConfirmWithoutAdvance={setConfirmWithoutAdvance}
                 onOpenPayments={() => {
                   if (!detail || !props.onOpenPayments) return
-                  if (
-                    editHasUnsavedChanges &&
-                    !window.confirm(
-                      'Hay cambios sin guardar. Se conservarán al volver a esta edición. ¿Deseas abrir pagos y devoluciones?',
-                    )
-                  ) {
+                  if (editHasUnsavedChanges) {
+                    setConfirmPayments(true)
                     return
                   }
                   props.onOpenPayments(detail.id)
@@ -598,22 +615,7 @@ export default function EventComposer(props: EventComposerProps) {
                     : error.message}
                 </p>
                 {error.code === 'HORA_LOCAL_AMBIGUA' && (
-                  <label className="composer-field">
-                    Hora local repetida
-                    <span className="composer-select-wrap">
-                      <select
-                        value={ambiguity}
-                        onChange={(e) => setAmbiguity(e.target.value as DesambiguacionDst)}
-                      >
-                        <option value="">Selecciona una ocurrencia</option>
-                        <option value="Antes">Antes</option>
-                        <option value="Despues">Después</option>
-                      </select>
-                      <svg className="composer-select-wrap__chevron" aria-hidden="true" viewBox="0 0 16 16">
-                        <path d="M4.2 6.2 8 10l3.8-3.8" />
-                      </svg>
-                    </span>
-                  </label>
+                  <RepeatedHourSelect zone={detail?.zonaHorariaIana ?? props.timeZone} meta={error.meta} value={ambiguousAdvance ? advanceAmbiguity : ambiguity} onChange={ambiguousAdvance ? setAdvanceAmbiguity : setAmbiguity} />
                 )}
                 {error.code === 'CONCURRENCY_CONFLICT' && (
                   <button type="button" onClick={() => void reloadDetail()}>
@@ -633,7 +635,7 @@ export default function EventComposer(props: EventComposerProps) {
                 <button
                   type="submit"
                   className="new-event-button"
-                  disabled={saving || (isEdit && !detail)}
+                  disabled={saving || (isEdit && !detail) || needsOccurrence}
                 >
                   {saving ? 'Guardando...' : isEdit ? 'Guardar cambios' : 'Agendar evento'}
                 </button>
@@ -643,5 +645,17 @@ export default function EventComposer(props: EventComposerProps) {
         )}
       </section>
     </div>
+  )
+
+  return (
+    <>
+      {composer}
+      {confirmPayments && detail && (
+        <ConfirmationDialog title="Abrir pagos y devoluciones" message="Hay cambios sin guardar. Se conservarán al volver a esta edición."
+          confirmLabel="Abrir pagos" onClose={() => setConfirmPayments(false)}
+          onConfirm={() => { setConfirmPayments(false); props.onOpenPayments?.(detail.id) }}
+        />
+      )}
+    </>
   )
 }
